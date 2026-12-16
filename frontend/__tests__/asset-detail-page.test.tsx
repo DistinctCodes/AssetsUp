@@ -4,7 +4,7 @@ import AssetDetailPage from "@/app/(dashboard)/assets/[id]/page";
 
 const push = jest.fn();
 const asset = {
-  id: "asset-1", assetId: "AST-001", name: "MacBook Pro", status: "ACTIVE", condition: "GOOD",
+  id: "asset-1", assetTag: "AST-001", name: "MacBook Pro", status: "ACTIVE", condition: "GOOD",
   createdAt: "2026-01-01", updatedAt: "2026-01-02", imageUrls: [], tags: [],
 };
 let mockAsset: typeof asset | undefined = asset;

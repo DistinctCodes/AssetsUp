@@ -40,6 +40,14 @@ describe("AssetsPage", () => {
     expect(screen.getByText(/No assets registered yet/)).toBeInTheDocument();
   });
 
+  it("displays the asset tag and opens the row by its internal ID", () => {
+    const asset = { id: "asset-1", assetTag: "AST-001", name: "Laptop", status: "AVAILABLE", condition: "GOOD" };
+    assetsState = { isLoading: false, data: { data: [asset], total: 1 } };
+    render(<AssetsPage />);
+    fireEvent.click(screen.getByText("AST-001"));
+    expect(push).toHaveBeenCalledWith("/assets/asset-1");
+  });
+
   it("writes the status filter to the URL", () => {
     render(<AssetsPage />);
     fireEvent.change(screen.getByLabelText("Filter by status"), {

@@ -14,6 +14,8 @@ jest.mock('@/lib/api', () => ({
 
 describe('CommandPalette', () => {
   beforeEach(() => {
+    // jsdom does not implement scrolling the selected result into view.
+    HTMLElement.prototype.scrollIntoView = jest.fn();
     jest.clearAllMocks();
     apiGet.mockResolvedValue({ data: { data: [] } });
   });
@@ -64,7 +66,7 @@ describe('CommandPalette', () => {
     apiGet.mockResolvedValue({
       data: {
         data: [
-          { id: 'a1', name: 'MacBook Pro', assetId: 'AST-001' },
+          { id: 'a1', name: 'MacBook Pro', assetTag: 'AST-001' },
         ],
       },
     });
