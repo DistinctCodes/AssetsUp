@@ -10,6 +10,7 @@ import { UsersModule } from '../users/users.module';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { RolesGuard } from './guards/roles.guard';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+import { TokenRevocationService } from './token-revocation.service';
 
 @Module({
   imports: [
@@ -31,7 +32,7 @@ import { AuditLogsModule } from '../audit-logs/audit-logs.module';
     PassportModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, RolesGuard],
-  exports: [AuthService],
+  providers: [AuthService, JwtStrategy, RolesGuard, TokenRevocationService],
+  exports: [AuthService, TokenRevocationService],
 })
 export class AuthModule {}

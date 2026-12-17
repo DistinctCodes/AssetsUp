@@ -1,10 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, IsNull } from 'typeorm';
 import { Asset } from '../assets/entities/asset.entity';
 import { DepreciationPosting } from './entities/depreciation-posting.entity';
 import { DepreciationService } from './depreciation.service';
+
+/**
+ * Statuses that have left active service. Assets in these states must not
+ * continue to accumulate depreciation expense. See issue #1918.
+ */
+const INACTIVE_STATUSES = ['DISPOSED', 'RETIRED', 'LOST'];
 
 @Injectable()
 export class DepreciationSchedulerService {
@@ -24,11 +30,19 @@ export class DepreciationSchedulerService {
     const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
 
-    const assets = await this.assetRepo.find({
-      where: {
-        depreciationMethod: In(['STRAIGHT_LINE', 'DECLINING_BALANCE']),
-      },
-    });
+    // Issue #1918: exclude soft-deleted assets and those no longer in service
+    // (DISPOSED / RETIRED / LOST). Only assets that are still depreciating and
+    // actively in service should receive a monthly posting.
+    const assets = await this.assetRepo
+      .createQueryBuilder('asset')
+      .where('asset.depreciationMethod IN (:...methods)', {
+        methods: ['STRAIGHT_LINE', 'DECLINING_BALANCE'],
+      })
+      .andWhere('asset.status NOT IN (:...inactive)', {
+        inactive: INACTIVE_STATUSES,
+      })
+      .andWhere('asset.deletedAt IS NULL')
+      .getMany();
 
     let postings = 0;
     for (const asset of assets) {
@@ -52,15 +66,24 @@ export class DepreciationSchedulerService {
         continue;
       }
 
-      await this.postingRepo.save(
-        this.postingRepo.create({
+      // Issue #1917: use INSERT … ON CONFLICT DO NOTHING so that a second cron
+      // run (restart, manual trigger, or dual replicas) is a no-op for a period
+      // that has already been posted. The unique index on (assetId, periodStart)
+      // in the migration enforces the constraint at the database level.
+      await this.postingRepo
+        .createQueryBuilder()
+        .insert()
+        .into(DepreciationPosting)
+        .values({
           assetId: asset.id,
           periodStart,
           periodEnd,
           amount,
           method: asset.depreciationMethod ?? 'STRAIGHT_LINE',
-        }),
-      );
+        })
+        .orIgnore()
+        .execute();
+
       postings++;
     }
 

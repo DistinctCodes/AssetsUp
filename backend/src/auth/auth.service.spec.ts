@@ -6,6 +6,7 @@ import { createMock } from '@golevelup/ts-jest';
 import { PasswordService } from '../common/security/password.service';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
+import { TokenRevocationService } from './token-revocation.service';
 import { UserRole } from '../users/entities/user.entity';
 
 describe('AuthService', () => {
@@ -13,6 +14,7 @@ describe('AuthService', () => {
   let usersService: UsersService;
   let jwtService: JwtService;
   let passwordService: PasswordService;
+  let tokenRevocation: TokenRevocationService;
 
   const mockUser = {
     id: 'usr-123',
@@ -49,6 +51,13 @@ describe('AuthService', () => {
             ),
           },
         },
+        {
+          provide: TokenRevocationService,
+          useValue: {
+            revoke: jest.fn().mockResolvedValue(undefined),
+            isRevoked: jest.fn().mockResolvedValue(false),
+          },
+        },
       ],
     }).compile();
 
@@ -56,6 +65,7 @@ describe('AuthService', () => {
     usersService = module.get<UsersService>(UsersService);
     jwtService = module.get<JwtService>(JwtService);
     passwordService = module.get<PasswordService>(PasswordService);
+    tokenRevocation = module.get<TokenRevocationService>(TokenRevocationService);
   });
 
   describe('email normalisation', () => {
@@ -142,6 +152,66 @@ describe('AuthService', () => {
       await expect(authService.refreshToken('expired-token')).rejects.toThrow(
         UnauthorizedException,
       );
+    });
+
+    it('should throw UnauthorizedException for a revoked JTI (issue #1919)', async () => {
+      const jti = 'revoked-jti-abc';
+      jest.spyOn(jwtService, 'verify').mockReturnValue({
+        sub: mockUser.id,
+        jti,
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      } as any);
+      jest
+        .spyOn(tokenRevocation, 'isRevoked')
+        .mockResolvedValue(true);
+
+      await expect(authService.refreshToken('some-refresh-token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(tokenRevocation.isRevoked).toHaveBeenCalledWith(jti);
+    });
+
+    it('should revoke the old JTI in Redis on successful rotation (issue #1919)', async () => {
+      const jti = 'old-jti';
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      jest.spyOn(jwtService, 'verify').mockReturnValue({
+        sub: mockUser.id,
+        jti,
+        exp,
+      } as any);
+      jest.spyOn(tokenRevocation, 'isRevoked').mockResolvedValue(false);
+      jest.spyOn(usersService, 'findById').mockResolvedValue({
+        ...mockUser,
+        isActive: true,
+        refreshTokenHash: 'some-hash',
+      } as any);
+      // Make the hash comparison pass
+      jest.spyOn(authService as any, 'hashToken').mockReturnValue('some-hash');
+      jest.spyOn(jwtService, 'sign').mockReturnValue('new-token');
+
+      await authService.refreshToken('old-refresh-token');
+
+      expect(tokenRevocation.revoke).toHaveBeenCalledWith(jti, exp);
+    });
+  });
+
+  describe('logout', () => {
+    it('should revoke the refresh-token JTI in Redis on logout (issue #1919)', async () => {
+      const jti = 'logout-jti';
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      const refreshToken = 'some-token';
+      jest.spyOn(jwtService, 'decode').mockReturnValue({
+        sub: mockUser.id,
+        jti,
+        exp,
+      });
+      jest
+        .spyOn(usersService, 'setRefreshTokenHash')
+        .mockResolvedValue(undefined as any);
+
+      await authService.logout(mockUser.id, refreshToken);
+
+      expect(tokenRevocation.revoke).toHaveBeenCalledWith(jti, exp);
     });
   });
 });
