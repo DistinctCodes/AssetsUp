@@ -1,6 +1,6 @@
 # Daily spending limit
 
-Source: `set_daily_limit` and `check_daily_limit` in `src/lib.rs`.
+Source: `propose_daily_limit` and `check_daily_limit` in `src/lib.rs`.
 
 ## What exists
 

@@ -78,6 +78,7 @@ and `unpause_contract` did not, so pausing wrote the flag at the network's
 - `src/tests/pause.rs` — coverage of the frozen paths, the exemptions, and the
   source-parsing guard rail.
 - `src/tests/ttl.rs` — the TTL policy itself.
+
 ## multisig-wallet freeze
 
 - `emergency_freeze` records one vote. The wallet freezes when more than half of

@@ -104,7 +104,7 @@ pub enum DataKey {
     NextProposalId,             // u64
     Proposal(u64),
     ProposalConfirmation(u64, Address),
-    Admin, // Address (for initialization)
+    Admin,       // Address (for initialization)
     FreezeVotes, // (u64 first vote timestamp, Vec<Address>)
 }
 
