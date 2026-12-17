@@ -13,6 +13,7 @@ export enum AuditAction {
   DELETED = 'DELETED',
   STATUS_CHANGED = 'STATUS_CHANGED',
   ROLE_CHANGED = 'ROLE_CHANGED',
+  LICENSE_KEY_REVEALED = 'LICENSE_KEY_REVEALED',
 }
 
 @Entity('audit_logs')

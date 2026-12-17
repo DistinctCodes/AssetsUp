@@ -1,14 +1,18 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, Not, Repository } from 'typeorm';
+import { ILike, In, QueryFailedError, Repository } from 'typeorm';
 import { Vendor } from './entities/vendor.entity';
 import { Asset } from '../assets/entities/asset.entity';
-import { PurchaseOrder, POStatus } from '../purchase-orders/entities/purchase-order.entity';
+import { PurchaseOrder } from '../purchase-orders/entities/purchase-order.entity';
 import { PaginationQueryDto, PaginatedResponse } from '../common/dto/pagination.dto';
+import { PRISMN_OPEN_PURCHASE_ORDER_STATUSES } from './prismn-vendor-delete-open-po.helper';
+import { evaluateVendorDuplicate } from './prismn-vendor-duplicate-guard.helper';
+import { duplicateMessage } from './vendor-duplicates';
 
 @Injectable()
 export class VendorsService {
@@ -55,15 +59,55 @@ export class VendorsService {
     return vendor;
   }
 
+  private async assertNotDuplicate(
+    candidate: Partial<Vendor> & { id?: string },
+  ): Promise<void> {
+    if (typeof this.vendorRepo.find !== 'function') return;
+    const existing = await this.vendorRepo.find();
+    const decision = evaluateVendorDuplicate(existing, {
+      id: candidate.id,
+      name: candidate.name ?? '',
+      code: candidate.code ?? null,
+      email: candidate.email ?? null,
+      phone: candidate.phone ?? null,
+      taxId: candidate.taxId ?? null,
+    });
+    if (decision.status === 'conflict') {
+      throw new ConflictException(
+        duplicateMessage(decision.result, existing) ||
+          'A vendor with this name or tax ID already exists',
+      );
+    }
+  }
+
+  private async saveVendor(vendor: Vendor): Promise<Vendor> {
+    try {
+      return await this.vendorRepo.save(vendor);
+    } catch (err) {
+      if (
+        err instanceof QueryFailedError &&
+        (err as QueryFailedError & { driverError?: { code?: string } }).driverError?.code ===
+          '23505'
+      ) {
+        throw new ConflictException(
+          'A vendor with this name, code, or tax ID already exists',
+        );
+      }
+      throw err;
+    }
+  }
+
   async create(dto: Partial<Vendor>) {
+    await this.assertNotDuplicate(dto);
     const vendor = this.vendorRepo.create(dto);
-    return this.vendorRepo.save(vendor);
+    return this.saveVendor(vendor);
   }
 
   async update(id: string, dto: Partial<Vendor>) {
     const vendor = await this.findById(id);
     Object.assign(vendor, dto);
-    return this.vendorRepo.save(vendor);
+    await this.assertNotDuplicate(vendor);
+    return this.saveVendor(vendor);
   }
 
   async delete(id: string) {
@@ -72,7 +116,7 @@ export class VendorsService {
     const openPo = await this.poRepo.findOne({
       where: {
         vendorId: id,
-        status: Not(POStatus.RECEIVED),
+        status: In([...PRISMN_OPEN_PURCHASE_ORDER_STATUSES]),
       },
     });
 
