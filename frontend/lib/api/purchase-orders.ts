@@ -6,6 +6,7 @@ export enum POStatus {
   DRAFT = 'DRAFT',
   SUBMITTED = 'SUBMITTED',
   APPROVED = 'APPROVED',
+  PARTIALLY_RECEIVED = 'PARTIALLY_RECEIVED',
   RECEIVED = 'RECEIVED',
   CANCELLED = 'CANCELLED',
 }
@@ -14,7 +15,8 @@ export enum POStatus {
 export const PO_TRANSITIONS: Readonly<Record<POStatus, readonly POStatus[]>> = {
   [POStatus.DRAFT]: [POStatus.SUBMITTED, POStatus.CANCELLED],
   [POStatus.SUBMITTED]: [POStatus.APPROVED, POStatus.CANCELLED],
-  [POStatus.APPROVED]: [POStatus.RECEIVED],
+  [POStatus.APPROVED]: [POStatus.PARTIALLY_RECEIVED, POStatus.RECEIVED],
+  [POStatus.PARTIALLY_RECEIVED]: [POStatus.PARTIALLY_RECEIVED, POStatus.RECEIVED],
   [POStatus.RECEIVED]: [],
   [POStatus.CANCELLED]: [],
 };

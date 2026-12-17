@@ -11,7 +11,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Reservation } from './entities/reservation.entity';
 import { Asset } from '../assets/entities/asset.entity';
-import { User } from '../users/entities/user.entity';
+import { CreateReservationDto } from './dto/create-reservation.dto';
+import { validateReservationEligibility } from './femaleotaku-reservation-eligibility.helper';
+import { isReservationOverlapViolation } from './femaleotaku-reservation-overlap.helper';
+import {
+  getReservationAvailability,
+  parseAvailabilityQuery,
+} from './femaleotaku-reservation-availability.helper';
 
 @Injectable()
 export class ReservationsService {
@@ -25,12 +31,7 @@ export class ReservationsService {
   ) {}
 
   async create(
-    dto: {
-      assetId: string;
-      startsAt: string;
-      endsAt: string;
-      purpose?: string;
-    },
+    dto: CreateReservationDto,
     userId: string,
   ): Promise<Reservation> {
     const startsAt = new Date(dto.startsAt);
@@ -47,36 +48,54 @@ export class ReservationsService {
     if (!asset) {
       throw new NotFoundException('Asset not found');
     }
-    if (asset.status === 'RETIRED') {
-      throw new BadRequestException('Cannot reserve a retired asset');
-    }
 
-    const overlap = await this.dataSource.query(
-      `SELECT id FROM reservations
-       WHERE "assetId" = $1
-         AND status IN ('PENDING', 'CONFIRMED')
-         AND "startsAt" < $3
-         AND "endsAt" > $2
-       LIMIT 1`,
-      [dto.assetId, startsAt, endsAt],
-    );
-
-    if (overlap.length > 0) {
-      throw new ConflictException(
-        'Asset is already reserved during the requested time window',
-      );
-    }
-
-    const reservation = this.reservationRepo.create({
-      assetId: dto.assetId,
-      reservedByUserId: userId,
+    const eligibility = validateReservationEligibility({
+      assetStatus: asset.status,
       startsAt,
       endsAt,
-      purpose: dto.purpose,
-      status: 'PENDING',
     });
+    if (!eligibility.ok) {
+      throw new BadRequestException(eligibility.reason);
+    }
 
-    return this.reservationRepo.save(reservation);
+    return this.dataSource.transaction(async (manager) => {
+      const overlap = await manager.query(
+        `SELECT id FROM reservations
+         WHERE "assetId" = $1
+           AND status IN ('PENDING', 'CONFIRMED')
+           AND "startsAt" < $3
+           AND "endsAt" > $2
+         LIMIT 1`,
+        [dto.assetId, startsAt, endsAt],
+      );
+
+      if (overlap.length > 0) {
+        throw new ConflictException(
+          'Asset is already reserved during the requested time window',
+        );
+      }
+
+      const reservation = manager.create(Reservation, {
+        assetId: dto.assetId,
+        reservedByUserId: userId,
+        startsAt,
+        endsAt,
+        purpose: dto.purpose,
+        status: 'PENDING',
+      });
+
+      try {
+        return await manager.save(Reservation, reservation);
+      } catch (err) {
+        const driverErr = (err as { driverError?: unknown })?.driverError ?? err;
+        if (isReservationOverlapViolation(driverErr) || isReservationOverlapViolation(err)) {
+          throw new ConflictException(
+            'Asset is already reserved during the requested time window',
+          );
+        }
+        throw err;
+      }
+    });
   }
 
   async findAll(filters: {
@@ -124,23 +143,36 @@ export class ReservationsService {
     assetId: string,
     from: string,
     to: string,
-  ): Promise<{ busy: Array<{ startsAt: Date; endsAt: Date }> }> {
-    const reservations = await this.reservationRepo.find({
-      where: {
-        assetId,
-        status: 'CONFIRMED',
-      },
-      select: ['startsAt', 'endsAt'],
-    });
+  ) {
+    let parsed: { from: Date; to: Date };
+    try {
+      parsed = parseAvailabilityQuery({ from, to });
+    } catch (err) {
+      throw new BadRequestException(
+        err instanceof Error ? err.message : 'Invalid availability window',
+      );
+    }
 
-    const fromDate = new Date(from);
-    const toDate = new Date(to);
+    const reservations = await this.reservationRepo
+      .createQueryBuilder('r')
+      .select(['r.startsAt', 'r.endsAt', 'r.status'])
+      .where('r.assetId = :assetId', { assetId })
+      .andWhere('r.status IN (:...statuses)', {
+        statuses: ['PENDING', 'CONFIRMED'],
+      })
+      .andWhere('r.startsAt < :to', { to: parsed.to })
+      .andWhere('r.endsAt > :from', { from: parsed.from })
+      .orderBy('r.startsAt', 'ASC')
+      .getMany();
 
-    const busy = reservations.filter(
-      (r) => r.startsAt < toDate && r.endsAt > fromDate,
+    return getReservationAvailability(
+      reservations.map((r) => ({
+        startsAt: r.startsAt,
+        endsAt: r.endsAt,
+        status: r.status as 'PENDING' | 'CONFIRMED',
+      })),
+      { from, to },
     );
-
-    return { busy };
   }
 
   async cancel(

@@ -97,6 +97,16 @@ pub fn create_lease(
         return Err(Error::InvalidTimestamps);
     }
 
+    // Start must not be in the past.
+    if start < env.ledger().timestamp() {
+        return Err(Error::InvalidTimestamps);
+    }
+
+    // Rent and deposit must be non-negative (zero is acceptable for a free lease).
+    if rent < 0 || deposit < 0 {
+        return Err(Error::InvalidInput);
+    }
+
     if env
         .storage()
         .persistent()

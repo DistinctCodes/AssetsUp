@@ -82,6 +82,8 @@ pub enum DataKey {
     Claim(BytesN<32>),
     AssetPolicies(BytesN<32>),
     AssetClaims(BytesN<32>),
+    /// Running total of approved amounts for a policy (cumulative, post-deductible).
+    PolicyPaidOut(BytesN<32>),
 }
 
 /// Create a new insurance policy with date validation and asset indexing
@@ -106,6 +108,10 @@ pub fn create_policy(env: Env, policy: InsurancePolicy) -> Result<(), Error> {
     if policy.start_date < current_time {
         return Err(Error::InvalidPolicyTerms);
     }
+
+    // The holder must consent — a policy can be taken out against an asset
+    // without the holder's knowledge otherwise.
+    policy.holder.require_auth();
 
     let key = DataKey::Policy(policy.policy_id.clone());
     let store = env.storage().persistent();
@@ -300,6 +306,22 @@ pub fn file_insurance_claim(env: Env, claim: InsuranceClaim) -> Result<(), Error
         return Err(Error::InvalidPolicyStatus);
     }
 
+    // The claimant must be the policy holder.
+    if claim.claimant != policy.holder {
+        return Err(Error::Unauthorized);
+    }
+
+    // The claim must be for the same asset the policy covers.
+    if claim.asset_id != policy.asset_id {
+        return Err(Error::InvalidClaimAmount);
+    }
+
+    // Claims must fall inside the policy's coverage window.
+    let now = env.ledger().timestamp();
+    if now < policy.start_date || now > policy.end_date {
+        return Err(Error::InvalidPolicyStatus);
+    }
+
     // Verify claim amount is positive
     if claim.amount <= 0 {
         return Err(Error::InvalidClaimAmount);
@@ -395,14 +417,31 @@ pub fn approve_insurance_claim(
         return Err(Error::InvalidClaimAmount);
     }
 
-    // Approved amount cannot exceed coverage amount
-    if approved_amount > policy.coverage_amount {
+    // The deductible is a first-dollar per-claim offset; subtract it.
+    // If the approved amount does not exceed the deductible, nothing is due.
+    let after_deductible = if approved_amount > policy.deductible {
+        approved_amount - policy.deductible
+    } else {
+        0
+    };
+
+    // Enforce the aggregate coverage cap: prior paid + this approval cannot
+    // exceed coverage_amount.
+    let paid_key = DataKey::PolicyPaidOut(claim.policy_id.clone());
+    let already_paid: i128 = store.get(&paid_key).unwrap_or(0);
+    let remaining = policy.coverage_amount.saturating_sub(already_paid);
+    let net_approved = after_deductible.min(remaining);
+
+    if net_approved <= 0 {
         return Err(Error::InvalidClaimAmount);
     }
 
     claim.status = ClaimStatus::Approved;
-    claim.approved_amount = approved_amount;
+    claim.approved_amount = net_approved;
     store.set(&claim_key, &claim);
+
+    // Update running paid-out total.
+    store.set(&paid_key, &(already_paid + net_approved));
 
     log!(&env, "ClaimApproved: {:?}", claim_id);
     Ok(())
@@ -472,6 +511,11 @@ pub fn dispute_insurance_claim(
 }
 
 /// Mark an approved claim as paid
+///
+/// This function marks the claim status as `Paid`. Actual fund transfers are
+/// the responsibility of the insurer off-chain (or via a future token-escrow
+/// integration). The insurer must be authenticated and may only mark claims
+/// that are in `Approved` status.
 pub fn pay_insurance_claim(env: Env, claim_id: BytesN<32>, insurer: Address) -> Result<(), Error> {
     insurer.require_auth();
 

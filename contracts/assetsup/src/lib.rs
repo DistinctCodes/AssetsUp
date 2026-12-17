@@ -1678,7 +1678,8 @@ impl AssetUpContract {
     // Insurance Policy Management
     // =====================
 
-    /// Create a new insurance policy
+    /// Create a new insurance policy. The insurer and the holder must both
+    /// authenticate. The holder must own the asset being insured.
     pub fn create_insurance_policy(
         env: Env,
         policy: insurance::InsurancePolicy,
@@ -1686,6 +1687,18 @@ impl AssetUpContract {
         Self::require_not_paused(&env)?;
 
         policy.insurer.require_auth();
+        // holder.require_auth() is called inside create_policy (issue #1972).
+
+        // Verify the holder actually owns the asset.
+        let asset = env
+            .storage()
+            .persistent()
+            .get::<_, asset::Asset>(&asset::DataKey::Asset(policy.asset_id.clone()))
+            .ok_or(Error::AssetNotFound)?;
+        if asset.owner != policy.holder {
+            return Err(Error::Unauthorized);
+        }
+
         insurance::create_policy(env, policy)
     }
 
@@ -1772,7 +1785,101 @@ impl AssetUpContract {
         insurance::is_expiry_reminder_due(&env, &policy_id)
     }
 
-    /// Create a new lease. Lessor authenticates; asset must not already be actively leased.
+    // ─── Insurance claims ─────────────────────────────────────────────────────
+
+    /// File a new insurance claim. Claimant must authenticate and must be the
+    /// policy holder. The claim's asset_id must match the policy's asset.
+    pub fn file_insurance_claim(
+        env: Env,
+        claim: insurance::InsuranceClaim,
+    ) -> Result<(), Error> {
+        Self::require_not_paused(&env)?;
+        insurance::file_insurance_claim(env, claim)
+    }
+
+    /// Move a claim from Submitted to UnderReview (insurer only).
+    pub fn mark_insurance_claim_under_review(
+        env: Env,
+        claim_id: BytesN<32>,
+        insurer: Address,
+    ) -> Result<(), Error> {
+        Self::require_not_paused(&env)?;
+        insurer.require_auth();
+        insurance::mark_insurance_claim_under_review(env, claim_id, insurer)
+    }
+
+    /// Approve a claim, applying the deductible and the aggregate coverage cap.
+    /// Insurer only.
+    pub fn approve_insurance_claim(
+        env: Env,
+        claim_id: BytesN<32>,
+        insurer: Address,
+        approved_amount: i128,
+    ) -> Result<(), Error> {
+        Self::require_not_paused(&env)?;
+        insurer.require_auth();
+        insurance::approve_insurance_claim(env, claim_id, insurer, approved_amount)
+    }
+
+    /// Reject a claim (insurer only; Submitted or UnderReview).
+    pub fn reject_insurance_claim(
+        env: Env,
+        claim_id: BytesN<32>,
+        insurer: Address,
+    ) -> Result<(), Error> {
+        Self::require_not_paused(&env)?;
+        insurer.require_auth();
+        insurance::reject_insurance_claim(env, claim_id, insurer)
+    }
+
+    /// Claimant disputes a rejected claim.
+    pub fn dispute_insurance_claim(
+        env: Env,
+        claim_id: BytesN<32>,
+        claimant: Address,
+    ) -> Result<(), Error> {
+        Self::require_not_paused(&env)?;
+        claimant.require_auth();
+        insurance::dispute_insurance_claim(env, claim_id, claimant)
+    }
+
+    /// Mark an approved claim as paid (insurer only). Fund movement is
+    /// off-chain; see `insurance::pay_insurance_claim` for the rationale.
+    pub fn pay_insurance_claim(
+        env: Env,
+        claim_id: BytesN<32>,
+        insurer: Address,
+    ) -> Result<(), Error> {
+        Self::require_not_paused(&env)?;
+        insurer.require_auth();
+        insurance::pay_insurance_claim(env, claim_id, insurer)
+    }
+
+    /// Fetch a specific insurance claim by id.
+    pub fn get_insurance_claim(
+        env: Env,
+        claim_id: BytesN<32>,
+    ) -> Option<insurance::InsuranceClaim> {
+        insurance::get_insurance_claim(env, claim_id)
+    }
+
+    /// All claim ids for an asset (first page, capped at MAX_PAGE_SIZE).
+    pub fn get_asset_insurance_claims(env: Env, asset_id: BytesN<32>) -> Vec<BytesN<32>> {
+        Self::get_asset_insurance_claims_page(env, asset_id, 0, MAX_PAGE_SIZE)
+    }
+
+    /// A page of claim ids for an asset (`[start, start + limit)`, limit capped
+    /// at MAX_PAGE_SIZE).
+    pub fn get_asset_insurance_claims_page(
+        env: Env,
+        asset_id: BytesN<32>,
+        start: u32,
+        limit: u32,
+    ) -> Vec<BytesN<32>> {
+        page_of(&insurance::get_asset_insurance_claims(env, asset_id), start, limit)
+    }
+
+    /// Create a new lease. Lessor authenticates; asset must exist and lessor must own it.
     pub fn create_lease(
         env: Env,
         asset_id: BytesN<32>,
@@ -1787,6 +1894,17 @@ impl AssetUpContract {
         Self::require_not_paused(&env)?;
 
         lessor.require_auth();
+
+        // The lessor must own the asset — otherwise any address can lock any asset.
+        let asset = env
+            .storage()
+            .persistent()
+            .get::<_, asset::Asset>(&asset::DataKey::Asset(asset_id.clone()))
+            .ok_or(Error::AssetNotFound)?;
+        if asset.owner != lessor {
+            return Err(Error::Unauthorized);
+        }
+
         lease::create_lease(
             &env, asset_id, lease_id, lessor, lessee, start, end, rent, deposit,
         )
