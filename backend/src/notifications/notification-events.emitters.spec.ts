@@ -10,7 +10,15 @@ describe('domain services emit the events that create notifications', () => {
       create: jest.fn((d) => d),
       save: jest.fn((d) => Promise.resolve({ id: 't-1', ...d })),
       findOne: jest.fn().mockResolvedValue({ ...pending }),
-      manager: { transaction: jest.fn(async (fn) => fn({ save: jest.fn(), findOneBy: jest.fn() })) },
+      manager: {
+        transaction: jest.fn(async (fn) =>
+          fn({
+            save: jest.fn(),
+            update: jest.fn().mockResolvedValue({ affected: 1 }),
+            findOneBy: jest.fn().mockResolvedValue({ id: 'a-1', status: 'AVAILABLE' }),
+          }),
+        ),
+      },
     };
     const service = new TransfersService(repo, {} as any, events as any);
 
