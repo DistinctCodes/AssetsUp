@@ -37,6 +37,12 @@ export class NotesDocsService {
     });
   }
 
+  findDocument(assetId: string, id: string) {
+    return this.documents.findOne({
+      where: { id, assetId } as FindOptionsWhere<AssetDocument>,
+    });
+  }
+
   addDocument(data: Partial<AssetDocument>) {
     return this.documents.save(this.documents.create(data));
   }
@@ -51,12 +57,11 @@ export class NotesDocsService {
   }
 
   async removeDocument(assetId: string, id: string, actor: Actor) {
-    const doc = await this.documents.findOne({
-      where: { id, assetId } as FindOptionsWhere<AssetDocument>,
-    });
+    const doc = await this.findDocument(assetId, id);
     if (!doc) throw new NotFoundException('Document not found');
     this.assertMayDelete(doc.uploadedByUserId, actor);
     await this.documents.delete(id);
+    return doc;
   }
 
   private assertMayDelete(ownerId: string, actor: Actor) {

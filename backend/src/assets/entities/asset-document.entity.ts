@@ -25,6 +25,10 @@ export class AssetDocument {
   @Column({ type: 'integer', default: 0 })
   fileSizeBytes: number;
 
+  /** Key in StorageService for uploaded files; null for external links. */
+  @Column({ type: 'varchar', nullable: true })
+  storageKey?: string | null;
+
   @Column()
   uploadedByUserId: string;
 

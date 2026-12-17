@@ -15,6 +15,7 @@ import { AssetNote } from './entities/asset-note.entity';
 import { AssetDocument } from './entities/asset-document.entity';
 import { NotesDocsController } from './notes-docs.controller';
 import { NotesDocsService } from './notes-docs.service';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { NotesDocsService } from './notes-docs.service';
     AssetHistoryModule,
     AuditLogsModule,
     ReservationsModule,
+    StorageModule,
   ],
   providers: [AssetsService, AssetLabelService, NotesDocsService],
   controllers: [AssetsController, NotesDocsController],
