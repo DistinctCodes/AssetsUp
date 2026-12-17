@@ -4,14 +4,15 @@ use crate::ttl;
 use crate::types::{ApprovalRule, TransferRequest};
 
 #[contracttype]
+#[derive(Clone, Debug)]
 pub enum DataKey {
-    Admin,               // Address
-    AssetRegistry,       // Address
-    NextRequestId,       // u64
-    Request(u64),        // TransferRequest
-    Rules,               // Map<BytesN<32>, ApprovalRule>
-    ApprovalFlags,       // Map<(u64, Address), bool>
-    ApprovalSignatures,  // Map<(u64, Address), BytesN<64>> (optional)
+    Admin,                           // Address
+    AssetRegistry,                   // Address
+    NextRequestId,                   // u64
+    Request(u64),                    // TransferRequest
+    Rules,                           // Map<BytesN<32>, ApprovalRule>
+    ApprovalFlags,                   // Map<(u64, Address), bool>
+    ApprovalSignatures,              // Map<(u64, Address), BytesN<64>> (optional)
     AssetPendingRequest(BytesN<32>), // u64
     AssetHistory(BytesN<32>),        // Vec<u64>
     CategoryPending(BytesN<32>),     // Vec<u64>, only requests still Pending

@@ -368,8 +368,7 @@ impl MultiSigTransferContract {
         caller.require_auth();
         let (_admin, _registry) = utils::require_init(&e)?;
 
-        let mut req =
-            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
+        let mut req = storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         if req.status != RequestStatus::Pending {
             return Err(MultiSigError::RequestNotPending);
@@ -426,8 +425,7 @@ impl MultiSigTransferContract {
         caller.require_auth();
         let (_admin, _registry) = utils::require_init(&e)?;
 
-        let mut req =
-            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
+        let mut req = storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         if req.status != RequestStatus::Pending {
             return Err(MultiSigError::RequestNotPending);
@@ -463,8 +461,7 @@ impl MultiSigTransferContract {
         // trail only and is intentionally not authenticated.
         let _ = caller;
 
-        let mut req =
-            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
+        let mut req = storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         if req.status != RequestStatus::Approved {
             return Err(MultiSigError::NotEnoughApprovals);
@@ -520,8 +517,7 @@ impl MultiSigTransferContract {
         caller.require_auth();
         let (admin, _registry) = utils::require_init(&e)?;
 
-        let mut req =
-            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
+        let mut req = storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         if req.status != RequestStatus::Pending && req.status != RequestStatus::Approved {
             return Err(MultiSigError::RequestNotPending);
@@ -557,8 +553,7 @@ impl MultiSigTransferContract {
         let (_admin, _registry) = utils::require_init(&e)?;
         let _ = caller;
 
-        let mut req =
-            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
+        let mut req = storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         // Only a still-pending request can be swept. A request that reached its
         // threshold is `Approved` and must stay executable: its window closing

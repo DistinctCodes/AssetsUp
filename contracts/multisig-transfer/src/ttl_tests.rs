@@ -204,9 +204,7 @@ fn a_paginated_query_bumps_the_ttl_too() {
     f.multisig
         .get_asset_history(&BytesN::from_array(&env, &[3u8; 32]), &0, &10);
 
-    assert!(
-        ttl_of(&env, &f.multisig_id, &history) > PERSISTENT_THRESHOLD
-    );
+    assert!(ttl_of(&env, &f.multisig_id, &history) > PERSISTENT_THRESHOLD);
 }
 
 #[test]

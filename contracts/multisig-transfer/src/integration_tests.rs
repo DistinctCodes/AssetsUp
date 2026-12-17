@@ -831,8 +831,10 @@ fn each_request_has_its_own_storage_entry() {
     let mut ids = std::vec::Vec::new();
     for seed in 1..=20u8 {
         let asset_id = BytesN::from_array(&env, &[seed; 32]);
-        f.registry
-            .register_asset(&asset(&env, &f.multisig_address, asset_id.clone()), &f.admin);
+        f.registry.register_asset(
+            &asset(&env, &f.multisig_address, asset_id.clone()),
+            &f.admin,
+        );
         ids.push(f.multisig.create_transfer_request(
             &f.admin,
             &asset_id,
@@ -859,8 +861,10 @@ fn a_stale_approval_cannot_move_an_asset_that_changed_owner() {
     let env = Env::default();
     let f = Fixture::new(&env, 1, 2);
     let asset_id = BytesN::from_array(&env, &[7u8; 32]);
-    f.registry
-        .register_asset(&asset(&env, &f.multisig_address, asset_id.clone()), &f.admin);
+    f.registry.register_asset(
+        &asset(&env, &f.multisig_address, asset_id.clone()),
+        &f.admin,
+    );
     let id = f.multisig.create_transfer_request(
         &f.admin,
         &asset_id,
