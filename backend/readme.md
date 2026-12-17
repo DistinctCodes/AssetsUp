@@ -58,6 +58,79 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Response format
+
+Every successful response is wrapped by `ResponseTransformInterceptor`:
+
+```json
+{ "success": true, "data": { "id": "…", "email": "user@example.com" } }
+```
+
+List endpoints put the pagination fields inside `data`:
+
+```json
+{
+  "success": true,
+  "data": { "items": [], "total": 0, "page": 1, "limit": 20, "totalPages": 0 }
+}
+```
+
+Errors are shaped by `AllExceptionsFilter`. `message` is a string, or an array
+of strings for validation failures:
+
+```json
+{
+  "success": false,
+  "statusCode": 404,
+  "error": "Not Found",
+  "message": "Asset ast-1 not found",
+  "path": "/api/assets/ast-1",
+  "timestamp": "2025-01-01T12:00:00.000Z"
+}
+```
+
+In Swagger, document success bodies with `@ApiEnvelope(Model)`
+(`{ isArray: true }` or `{ paginated: true }` for lists) and errors with
+`@ApiErrorEnvelope(status, description)` from
+`src/common/swagger/api-envelope.decorator.ts`, so the generated schema matches
+what is actually returned. Endpoints that still use a bare `@ApiResponse` are
+documented without the envelope and should be migrated over time.
+
+## Testing Conventions
+
+All modules must include unit tests covering their controllers and services. Follow these guidelines:
+
+### Test Structure
+
+- Place test files next to the code they test: `user.service.ts` → `user.service.spec.ts`
+- Use the shared test utilities from `src/test/`:
+  - `createTestingModule()` for module setup
+  - `createMockRepository()` for TypeORM repository mocks
+  - Entity fixtures from `src/test/fixtures/entities.ts`
+
+### Coverage Requirements
+
+Coverage thresholds are enforced in CI:
+
+- Lines: 80%
+- Functions: 80%
+- Branches: 70%
+- Statements: 80%
+
+Run `npm run test:cov` to check coverage locally.
+
+### Ratchet Policy
+
+When adding new modules or features:
+
+1. Maintain or improve coverage
+2. Never lower the global threshold
+3. All new code should have tests before merging
+
+See `AppController` and `AppService` for reference test examples.
+
+
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

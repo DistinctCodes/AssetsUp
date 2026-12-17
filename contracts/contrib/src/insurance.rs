@@ -51,22 +51,34 @@ pub enum DataKey {
     Policy(BytesN<32>),
     Claim(BytesN<32>),
     PolicyClaims(BytesN<32>),
+    ApprovedInsurer(Address),
 }
 
 pub fn create_policy(env: Env, asset_id: BytesN<32>, policy_data: InsurancePolicy) {
     let store = env.storage().persistent();
 
-    // Authorization: admin or insurer
-    let admin: Address = store.get(&GlobalDataKey::Admin).expect("Not initialized");
-    if policy_data.insurer != admin {
-        policy_data.insurer.require_auth();
-    } else {
-        admin.require_auth();
+    if asset_id != policy_data.asset_id {
+        crate::handle_error(&env, crate::Error::InvalidInput);
+    }
+
+    // Authorization: the admin or an approved insurer, plus the holder.
+    let admin: Address = store
+        .get(&GlobalDataKey::Admin)
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::NotInitialized));
+    if policy_data.insurer != admin
+        && !store.has(&DataKey::ApprovedInsurer(policy_data.insurer.clone()))
+    {
+        crate::handle_error(&env, crate::Error::Unauthorized);
+    }
+    policy_data.insurer.require_auth();
+    // One address cannot authorize the same call twice.
+    if policy_data.holder != policy_data.insurer {
+        policy_data.holder.require_auth();
     }
 
     let key = DataKey::Policy(policy_data.policy_id.clone());
     if store.has(&key) {
-        panic!("Policy already exists");
+        crate::handle_error(&env, crate::Error::PolicyAlreadyExists);
     }
 
     store.set(&key, &policy_data);
@@ -80,21 +92,40 @@ pub fn create_policy(env: Env, asset_id: BytesN<32>, policy_data: InsurancePolic
     );
 }
 
+/// Adds or removes an insurer from the allow-list. Admin only.
+pub fn set_insurer(env: Env, caller: Address, insurer: Address, approved: bool) {
+    caller.require_auth();
+    let store = env.storage().persistent();
+    let admin: Address = store
+        .get(&GlobalDataKey::Admin)
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::NotInitialized));
+    if caller != admin {
+        crate::handle_error(&env, crate::Error::Unauthorized);
+    }
+    if approved {
+        store.set(&DataKey::ApprovedInsurer(insurer), &true);
+    } else {
+        store.remove(&DataKey::ApprovedInsurer(insurer));
+    }
+}
+
 pub fn get_policy(env: Env, policy_id: BytesN<32>) -> InsurancePolicy {
     env.storage()
         .persistent()
         .get(&DataKey::Policy(policy_id))
-        .expect("Policy not found")
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::PolicyNotFound))
 }
 
 pub fn cancel_policy(env: Env, policy_id: BytesN<32>, caller: Address) {
     caller.require_auth();
     let store = env.storage().persistent();
     let key = DataKey::Policy(policy_id.clone());
-    let mut policy: InsurancePolicy = store.get(&key).expect("Policy not found");
+    let mut policy: InsurancePolicy = store
+        .get(&key)
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::PolicyNotFound));
 
     if caller != policy.holder && caller != policy.insurer {
-        panic!("Unauthorized");
+        crate::handle_error(&env, crate::Error::Unauthorized);
     }
 
     policy.status = PolicyStatus::Cancelled;
@@ -107,7 +138,7 @@ pub fn is_policy_active(env: Env, policy_id: BytesN<32>) -> bool {
     let store = env.storage().persistent();
     let policy: InsurancePolicy = store
         .get(&DataKey::Policy(policy_id))
-        .expect("Policy not found");
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::PolicyNotFound));
 
     let current_time = env.ledger().timestamp();
     policy.status == PolicyStatus::Active
@@ -125,12 +156,12 @@ pub fn submit_claim(
     claimant.require_auth();
 
     if !is_policy_active(env.clone(), policy_id.clone()) {
-        panic!("Policy is not active");
+        crate::handle_error(&env, crate::Error::PolicyNotActive);
     }
 
     let policy: InsurancePolicy = get_policy(env.clone(), policy_id.clone());
     if claimant != policy.holder {
-        panic!("Only policy holder can submit claim");
+        crate::handle_error(&env, crate::Error::Unauthorized);
     }
 
     let claim_id_bytes = env.crypto().sha256(&policy_id.clone().into());
@@ -148,7 +179,7 @@ pub fn submit_claim(
     let store = env.storage().persistent();
     let claim_key = DataKey::Claim(claim.claim_id.clone());
     if store.has(&claim_key) {
-        panic!("Claim already exists");
+        crate::handle_error(&env, crate::Error::ClaimAlreadyExists);
     }
 
     store.set(&claim_key, &claim);
@@ -171,11 +202,13 @@ pub fn update_claim_status(
     insurer.require_auth();
     let store = env.storage().persistent();
     let claim_key = DataKey::Claim(claim_id.clone());
-    let mut claim: InsuranceClaim = store.get(&claim_key).expect("Claim not found");
+    let mut claim: InsuranceClaim = store
+        .get(&claim_key)
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::ClaimNotFound));
 
     let policy = get_policy(env.clone(), claim.policy_id.clone());
     if insurer != policy.insurer {
-        panic!("Unauthorized: Only insurer can update claim status");
+        crate::handle_error(&env, crate::Error::Unauthorized);
     }
 
     claim.status = new_status;
@@ -188,7 +221,7 @@ pub fn get_claim(env: Env, claim_id: BytesN<32>) -> InsuranceClaim {
     env.storage()
         .persistent()
         .get(&DataKey::Claim(claim_id))
-        .expect("Claim not found")
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::ClaimNotFound))
 }
 
 pub fn get_claims_for_policy(env: Env, policy_id: BytesN<32>) -> Vec<BytesN<32>> {

@@ -13,6 +13,17 @@ use crate::errors::Error;
 use crate::types::{ProposalStatus, ProposalType, TransactionStatus, TransactionType};
 use crate::{MultisigWallet, MultisigWalletClient};
 
+/// A side-effect-free callee for value-bearing transactions. The wallet cannot
+/// invoke itself (contract re-entry is forbidden), so successful executions
+/// target this no-op entrypoint instead.
+#[soroban_sdk::contract]
+struct NoopTarget;
+
+#[soroban_sdk::contractimpl]
+impl NoopTarget {
+    pub fn noop(_env: Env) {}
+}
+
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
@@ -22,6 +33,9 @@ struct Wallet<'a> {
     client: MultisigWalletClient<'a>,
     admin: Address,
     owners: Vec<Address>,
+    /// A registered no-op entrypoint used as the callee for value-bearing
+    /// transactions (self-invocation is forbidden in Soroban).
+    noop_target: Address,
 }
 
 impl<'a> Wallet<'a> {
@@ -44,11 +58,14 @@ fn wallet_with(env: &Env, owner_count: u32, threshold: u32) -> Wallet<'_> {
     env.mock_all_auths();
     client.initialize(&admin, &owners, &threshold);
 
+    let noop_target = env.register(NoopTarget, ());
+
     Wallet {
         env: env.clone(),
         client,
         admin,
         owners,
+        noop_target,
     }
 }
 
@@ -172,7 +189,7 @@ fn initialize_rejects_threshold_greater_than_owner_count() {
     let res = client
         .try_initialize(&admin, &owners, &3)
         .expect_err("an unreachable threshold would brick the wallet");
-    assert_eq!(res, Ok(Error::InvalidThreshold));
+    assert_eq!(res, Ok(Error::ThresholdTooHigh));
 }
 
 #[test]
@@ -729,17 +746,38 @@ fn get_proposal_returns_none_for_unknown_id() {
 // Freeze, unfreeze, daily limit
 // ---------------------------------------------------------------------------
 
+/// Two of the three owners are a majority.
+fn freeze(w: &Wallet) {
+    w.client.emergency_freeze(&w.owner(0));
+    w.client.emergency_freeze(&w.owner(1));
+}
+
+fn pass_proposal(w: &Wallet, id: u64) {
+    w.client.confirm_proposal(&w.owner(0), &id);
+    w.client.confirm_proposal(&w.owner(1), &id);
+}
+
+fn unfreeze(w: &Wallet) {
+    let id = w.client.propose_unfreeze(&w.owner(0));
+    pass_proposal(w, id);
+}
+
+fn set_limit(w: &Wallet, limit: u128) {
+    let id = w.client.propose_daily_limit(&w.owner(0), &limit);
+    pass_proposal(w, id);
+}
+
 #[test]
 fn freezing_blocks_submission_and_unfreezing_restores_it() {
     let env = Env::default();
     let w = wallet(&env);
 
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
     assert!(w.client.is_frozen());
 
     assert_eq!(submit_expecting_error(&w, &w.owner(0)), Error::WalletFrozen);
 
-    w.client.emergency_unfreeze(&w.owner(0));
+    unfreeze(&w);
     assert!(!w.client.is_frozen());
     assert_eq!(submit(&w, &w.owner(0)), 1);
 }
@@ -750,7 +788,7 @@ fn freezing_blocks_confirmation() {
     let w = wallet(&env);
     let tx_id = submit(&w, &w.owner(0));
 
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
 
     let res = w
         .client
@@ -765,7 +803,7 @@ fn reads_still_work_while_frozen() {
     let w = wallet(&env);
     let tx_id = submit(&w, &w.owner(0));
 
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
 
     assert!(w.client.is_frozen());
     assert_eq!(w.client.get_threshold(), 2);
@@ -785,29 +823,78 @@ fn a_non_owner_cannot_freeze_or_unfreeze() {
         .expect_err("non-owners cannot freeze");
     assert_eq!(res, Ok(Error::NotAnOwner));
 
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
     let res = w
         .client
-        .try_emergency_unfreeze(&stranger)
+        .try_propose_unfreeze(&stranger)
         .expect_err("non-owners cannot unfreeze");
     assert_eq!(res, Ok(Error::NotAnOwner));
 }
 
 #[test]
-fn set_daily_limit_stores_the_limit() {
+fn a_threshold_proposal_changes_the_daily_limit() {
+    let env = Env::default();
+    let w = wallet(&env);
+    let id = w.client.propose_daily_limit(&w.owner(0), &5_000u128);
+
+    // One confirmation is below the threshold.
+    w.client.confirm_proposal(&w.owner(0), &id);
+    assert_eq!(
+        w.client.get_proposal(&id).unwrap().status,
+        ProposalStatus::Pending
+    );
+
+    w.client.confirm_proposal(&w.owner(1), &id);
+    assert_eq!(
+        w.client.get_proposal(&id).unwrap().status,
+        ProposalStatus::Executed
+    );
+}
+
+#[test]
+fn one_owner_can_neither_freeze_nor_unfreeze() {
     let env = Env::default();
     let w = wallet(&env);
 
-    w.client.set_daily_limit(&w.owner(0), &5_000u128);
-    // No getter is exposed; the limit is observable through its effect on
-    // execution, so assert the call is accepted from an owner and rejected
-    // from a stranger.
-    let stranger = Address::generate(&env);
+    w.client.emergency_freeze(&w.owner(0));
+    assert!(!w.client.is_frozen());
+
+    w.client.emergency_freeze(&w.owner(1));
+    assert!(w.client.is_frozen());
+
+    let id = w.client.propose_unfreeze(&w.owner(0));
+    w.client.confirm_proposal(&w.owner(0), &id);
+    assert!(w.client.is_frozen());
+    w.client.confirm_proposal(&w.owner(1), &id);
+    assert!(!w.client.is_frozen());
+}
+
+#[test]
+fn a_token_transfer_with_zero_value_still_counts_against_the_limit() {
+    let env = Env::default();
+    let w = wallet(&env);
+    set_limit(&w, 1_000);
+
+    let mut params: Vec<soroban_sdk::Val> = Vec::new(&env);
+    params.push_back(w.owner(0).into_val(&env));
+    params.push_back(w.owner(1).into_val(&env));
+    params.push_back(5_000i128.into_val(&env));
+    let tx_id = w.client.submit_transaction(
+        &w.owner(0),
+        &TransactionType::Transfer,
+        &Address::generate(&env),
+        &Symbol::new(&env, "transfer"),
+        &params,
+        &3600,
+        &0,
+    );
+
+    w.client.confirm_transaction(&w.owner(0), &tx_id);
     let res = w
         .client
-        .try_set_daily_limit(&stranger, &1u128)
-        .expect_err("non-owners cannot change the limit");
-    assert_eq!(res, Ok(Error::NotAnOwner));
+        .try_confirm_transaction(&w.owner(1), &tx_id)
+        .expect_err("the transfer amount exceeds the limit");
+    assert_eq!(res, Ok(Error::DailyLimitExceeded));
 }
 
 // ---------------------------------------------------------------------------
@@ -962,4 +1049,200 @@ fn transaction_parameters_round_trip() {
     assert_eq!(tx.function_name, Symbol::new(&env, "pay"));
     assert_eq!(tx.parameters.len(), 1);
     assert_eq!(tx.value, 100);
+}
+
+// ---------------------------------------------------------------------------
+// [SC-64] freeze/unfreeze and daily-limit interaction with in-flight work
+// ---------------------------------------------------------------------------
+
+/// Submits a value-bearing transaction targeting a registered no-op callee, so
+/// successful executions have a real, side-effect-free invocation to make.
+///
+/// Note: `confirm_transaction` auto-executes as soon as the confirmation count
+/// reaches the threshold, so these tests cover the full submit -> confirm ->
+/// (auto)execute path rather than a separately triggered execute.
+fn submit_value(w: &Wallet, initiator: &Address, value: u128) -> u64 {
+    w.client.submit_transaction(
+        initiator,
+        &TransactionType::Routine,
+        &w.noop_target,
+        &Symbol::new(&w.env, "noop"),
+        &Vec::new(&w.env),
+        &3600,
+        &value,
+    )
+}
+
+/// Confirms with the two owners other than `skip`; the second confirmation
+/// auto-executes the transaction. Only for transfers that must succeed.
+fn confirm_and_execute(w: &Wallet, tx_id: u64, skip: u32) {
+    for i in 0..3 {
+        if i == skip {
+            continue;
+        }
+        w.client.confirm_transaction(&w.owner(i), &tx_id);
+    }
+}
+
+#[test]
+fn freezing_mid_flight_blocks_confirmation_and_execution_until_unfreeze() {
+    let env = Env::default();
+    let w = wallet(&env);
+
+    // One confirmation in, still below threshold and fully in flight.
+    let tx_id = submit_value(&w, &w.owner(0), 0);
+    w.client.confirm_transaction(&w.owner(1), &tx_id);
+    let in_flight = w.client.get_transaction(&tx_id).unwrap();
+    assert_eq!(in_flight.confirmations_count, 1);
+    assert_eq!(in_flight.status, TransactionStatus::Pending);
+
+    // Freeze mid-flight.
+    freeze(&w);
+    assert!(w.client.is_frozen());
+
+    let res = w
+        .client
+        .try_confirm_transaction(&w.owner(2), &tx_id)
+        .expect_err("a frozen wallet must reject confirmations");
+    assert_eq!(res, Ok(Error::WalletFrozen));
+
+    let res = w
+        .client
+        .try_execute_transaction(&tx_id)
+        .expect_err("a frozen wallet must reject execution");
+    assert_eq!(res, Ok(Error::WalletFrozen));
+
+    // No side effects on the in-flight transaction while frozen.
+    let preserved = w.client.get_transaction(&tx_id).unwrap();
+    assert_eq!(preserved.status, TransactionStatus::Pending);
+    assert_eq!(preserved.confirmations_count, 1);
+
+    // Unfreezing restores exactly the pre-freeze behaviour, and the pending
+    // transaction picks up where it left off.
+    unfreeze(&w);
+    assert!(!w.client.is_frozen());
+    w.client.confirm_transaction(&w.owner(2), &tx_id);
+    let done = w.client.get_transaction(&tx_id).unwrap();
+    assert_eq!(done.status, TransactionStatus::Executed);
+    assert_eq!(done.confirmations_count, 2);
+}
+
+#[test]
+fn daily_limit_blocks_a_transaction_beyond_the_remaining_allowance() {
+    let env = Env::default();
+    let w = wallet(&env);
+    set_limit(&w, 5_000);
+
+    // 3k executes and leaves 2k of allowance for the day.
+    let first = submit_value(&w, &w.owner(0), 3_000);
+    confirm_and_execute(&w, first, 0);
+    assert_eq!(
+        w.client.get_transaction(&first).unwrap().status,
+        TransactionStatus::Executed
+    );
+
+    // Another 3k same-day would push spent to 6k > 5k. The final confirmation
+    // reaches the threshold and its auto-execute is rejected; the whole call
+    // rolls back, so the transaction stays pending with only the first
+    // confirmation recorded.
+    let second = submit_value(&w, &w.owner(1), 3_000);
+    w.client.confirm_transaction(&w.owner(0), &second);
+    let res = w
+        .client
+        .try_confirm_transaction(&w.owner(2), &second)
+        .expect_err("3k on top of 3k exceeds the 5k daily limit");
+    assert_eq!(res, Ok(Error::DailyLimitExceeded));
+    let pending = w.client.get_transaction(&second).unwrap();
+    assert_eq!(
+        pending.status,
+        TransactionStatus::Pending,
+        "the blocked transfer is not executed"
+    );
+    assert_eq!(
+        pending.confirmations_count, 1,
+        "the failed threshold confirmation rolled back"
+    );
+
+    // A 2k transfer within the remaining allowance still goes through.
+    let third = submit_value(&w, &w.owner(2), 2_000);
+    confirm_and_execute(&w, third, 2);
+    assert_eq!(
+        w.client.get_transaction(&third).unwrap().status,
+        TransactionStatus::Executed
+    );
+}
+
+#[test]
+fn daily_limit_spent_resets_when_the_ledger_crosses_into_a_new_day() {
+    let env = Env::default();
+    let w = wallet(&env);
+    set_limit(&w, 5_000);
+
+    let first = submit_value(&w, &w.owner(0), 3_000);
+    confirm_and_execute(&w, first, 0);
+    assert_eq!(
+        w.client.get_transaction(&first).unwrap().status,
+        TransactionStatus::Executed
+    );
+
+    // Same ledger day: another 3k would blow the budget.
+    let second = submit_value(&w, &w.owner(1), 3_000);
+    w.client.confirm_transaction(&w.owner(0), &second);
+    let res = w
+        .client
+        .try_confirm_transaction(&w.owner(2), &second)
+        .expect_err("same-day 3k exceeds the remaining allowance");
+    assert_eq!(res, Ok(Error::DailyLimitExceeded));
+
+    // Cross into the next ledger day; the spend counter must reset.
+    let now = env.ledger().timestamp();
+    env.ledger().set_timestamp((now / 86400) * 86400 + 86400);
+
+    let third = submit_value(&w, &w.owner(0), 3_000);
+    confirm_and_execute(&w, third, 0);
+    assert_eq!(
+        w.client.get_transaction(&third).unwrap().status,
+        TransactionStatus::Executed,
+        "the new day starts with a fresh daily allowance"
+    );
+}
+
+#[test]
+fn expire_transaction_stores_the_expired_status() {
+    let env = Env::default();
+    let w = wallet(&env);
+    let tx_id = submit(&w, &w.owner(0));
+
+    let res = w
+        .client
+        .try_expire_transaction(&tx_id)
+        .expect_err("the deadline has not passed");
+    assert_eq!(res, Ok(Error::TransactionNotExpired));
+
+    env.ledger().set_timestamp(env.ledger().timestamp() + 3601);
+    w.client.expire_transaction(&tx_id);
+    assert_eq!(
+        w.client.get_transaction(&tx_id).unwrap().status,
+        TransactionStatus::Expired
+    );
+}
+
+#[test]
+fn only_the_first_of_two_add_owner_proposals_adds_the_owner() {
+    let env = Env::default();
+    let w = wallet(&env);
+    let candidate = Address::generate(&env);
+    let first = w.client.propose_add_owner(&w.owner(0), &candidate);
+    let second = w.client.propose_add_owner(&w.owner(1), &candidate);
+
+    for id in [first, second] {
+        w.client.confirm_proposal(&w.owner(0), &id);
+        w.client.confirm_proposal(&w.owner(1), &id);
+    }
+
+    assert_eq!(w.client.get_owners().len(), 4);
+    assert_eq!(
+        w.client.get_proposal(&second).unwrap().status,
+        ProposalStatus::Cancelled
+    );
 }

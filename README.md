@@ -58,6 +58,8 @@ This structure allows new asset types and workflows to be introduced without red
 
 ---
 
+See [docs/onchain-integration.md](docs/onchain-integration.md) for how the backend and frontend relate to the Soroban contracts (configuration, deployment output, error mapping, local testnet setup).
+
 ## Technology Stack
 
 ### Frontend
@@ -140,11 +142,22 @@ The backend will be available at `http://localhost:3001`.
 
 ```bash
 cd frontend
+cp .env.example .env.local   # optional: defaults work for local development
 npm install
 npm run dev
 ```
 
 The frontend will be available at `http://localhost:3000`.
+
+#### Frontend environment variables
+
+Validated at startup by `frontend/lib/env.ts`; a missing optional value falls back to the default, an invalid one fails fast with a readable message.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:6003/api` | Backend REST API base URL, including `/api` |
+| `NEXT_PUBLIC_WS_URL` | derived from `NEXT_PUBLIC_API_URL` | Socket.IO endpoint for real-time notifications |
+| `NEXT_PUBLIC_STELLAR_NETWORK` | `testnet` | Network the Freighter wallet must use (`testnet` or `mainnet`) |
 
 ---
 
@@ -188,3 +201,64 @@ To contribute:
 
 - Include a **deployment section (Docker / CI)**
 - Write a **more enterprise-focused version** for internal tools
+
+## Quickstart with Docker
+
+The fastest way to get the backend running locally with a matching Postgres 16 and Redis 7 (same versions as CI) is via Docker Compose.
+
+### Prerequisites
+
+- Docker and Docker Compose installed
+
+### Run it
+
+```bash
+git clone <repo-url>
+cd AssetsUp
+docker compose up
+```
+
+This brings up three containers:
+
+| Service    | Description                             | Port |
+| ---------- | --------------------------------------- | ---- |
+| `postgres` | Postgres 16, data persisted in a volume | 5432 |
+| `redis`    | Redis 7, data persisted in a volume     | 6379 |
+| `backend`  | NestJS API in watch mode (`start:dev`)  | 3000 |
+
+No manual Postgres/Redis install or configuration is required — the backend
+container is pre-wired with the same env var names used in
+`.github/workflows/backend-ci.yml` (`DB_HOST`, `DB_PORT`, `DB_USERNAME`,
+`DB_PASSWORD`, `DB_NAME`, `REDIS_HOST`, `REDIS_PORT`, `JWT_SECRET`).
+
+The API will be available at `http://localhost:3000` once all three
+containers report healthy.
+
+### Overriding defaults
+
+Create a `.env` file at the repo root to override any default credentials
+before running `docker compose up`:
+
+```bash
+DB_USERNAME=postgres
+DB_PASSWORD=postgrespassword
+DB_NAME=assetsup_dev
+JWT_SECRET=dev-secret-key
+```
+
+### Stopping / resetting
+
+```bash
+docker compose down          # stop containers, keep data
+docker compose down -v       # stop containers and wipe Postgres/Redis volumes
+```
+
+### Building a production image
+
+The backend `Dockerfile` is multi-stage. `docker compose up` builds the
+`development` target (hot reload). To build the production image used for
+deployment:
+
+```bash
+docker build --target production -t assetsup-backend ./backend
+```

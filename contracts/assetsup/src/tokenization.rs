@@ -13,6 +13,76 @@ fn asset_id_to_bytes(env: &Env, asset_id: u64) -> BytesN<32> {
     BytesN::from_array(env, &bytes)
 }
 
+/// Default cap on how far in the future a lock may extend: one year.
+pub const DEFAULT_MAX_LOCK_DURATION_SECS: u64 = 365 * 24 * 60 * 60;
+
+/// The configured maximum lock duration in seconds (see
+/// [`set_max_lock_duration`]), or [`DEFAULT_MAX_LOCK_DURATION_SECS`].
+pub fn get_max_lock_duration(env: &Env) -> u64 {
+    env.storage()
+        .persistent()
+        .get(&TokenDataKey::MaxLockDuration)
+        .unwrap_or(DEFAULT_MAX_LOCK_DURATION_SECS)
+}
+
+/// Sets the maximum lock duration. Zero is rejected: it would make every lock
+/// fail, which is a disable switch, not a duration.
+pub fn set_max_lock_duration(env: &Env, seconds: u64) -> Result<(), Error> {
+    if seconds == 0 {
+        return Err(Error::InvalidInput);
+    }
+    env.storage()
+        .persistent()
+        .set(&TokenDataKey::MaxLockDuration, &seconds);
+    Ok(())
+}
+
+/// Records that `token_id` represents the registry asset `registry_id`.
+///
+/// Fails with `AssetAlreadyTokenized` if the registry asset is already backing
+/// a token, so one registry asset can never be tokenized twice under different
+/// token ids.
+pub fn link_registry_asset(
+    env: &Env,
+    token_id: u64,
+    registry_id: &BytesN<32>,
+) -> Result<(), Error> {
+    let store = env.storage().persistent();
+    let tokenized_key = TokenDataKey::RegistryTokenized(registry_id.clone());
+    if store.has(&tokenized_key) {
+        return Err(Error::AssetAlreadyTokenized);
+    }
+    store.set(&tokenized_key, &token_id);
+    store.set(&TokenDataKey::RegistryLink(token_id), registry_id);
+    Ok(())
+}
+
+/// Clears the registry link for `token_id` (used by detokenization), making the
+/// registry asset transferable and retirable again.
+pub fn unlink_registry_asset(env: &Env, token_id: u64) {
+    let store = env.storage().persistent();
+    let link_key = TokenDataKey::RegistryLink(token_id);
+    if let Some(registry_id) = store.get::<_, BytesN<32>>(&link_key) {
+        store.remove(&TokenDataKey::RegistryTokenized(registry_id));
+        store.remove(&link_key);
+    }
+}
+
+/// Whether the registry asset currently backs a token.
+pub fn is_registry_asset_tokenized(env: &Env, registry_id: &BytesN<32>) -> bool {
+    env.storage()
+        .persistent()
+        .has(&TokenDataKey::RegistryTokenized(registry_id.clone()))
+}
+
+/// The registry asset a token id represents, if it was tokenized through the
+/// registry-linked entrypoint.
+pub fn registry_asset_of(env: &Env, token_id: u64) -> Option<BytesN<32>> {
+    env.storage()
+        .persistent()
+        .get(&TokenDataKey::RegistryLink(token_id))
+}
+
 /// Initialize tokenization by creating tokenized asset
 /// Only contract admin or asset owner can tokenize
 #[allow(clippy::too_many_arguments)]
@@ -38,6 +108,18 @@ pub fn tokenize_asset(
         return Err(Error::AssetAlreadyTokenized);
     }
 
+    // Prevent double-tokenizing the same underlying asset under a *different*
+    // token id. The registry keys assets by `BytesN<32>` while tokenization
+    // keys them by `u64`, and the contract does not link the two spaces, so a
+    // caller could otherwise mint a second token record for an asset that is
+    // already tokenized. The symbol is the caller-supplied identity of the
+    // asset, so a symbol already claimed by another tokenized asset is
+    // rejected.
+    let symbol_key = TokenDataKey::SymbolRegistry(symbol.clone());
+    if store.has(&symbol_key) {
+        return Err(Error::DuplicateTokenSymbol);
+    }
+
     // Create tokenized asset
     let timestamp = env.ledger().timestamp();
     let tokenized_asset = TokenizedAsset {
@@ -58,6 +140,10 @@ pub fn tokenize_asset(
 
     // Store tokenized asset
     store.set(&key, &tokenized_asset);
+
+    // Claim the symbol so a later call cannot tokenize the same asset again
+    // under a different id.
+    store.set(&symbol_key, &asset_id);
 
     // Store metadata
     let metadata_key = TokenDataKey::TokenMetadata(asset_id);
@@ -238,7 +324,7 @@ pub fn transfer_tokens(
 
     // Verify asset is tokenized
     let key = TokenDataKey::TokenizedAsset(asset_id);
-    let tokenized_asset: TokenizedAsset = store.get(&key).ok_or(Error::AssetNotTokenized)?;
+    let mut tokenized_asset: TokenizedAsset = store.get(&key).ok_or(Error::AssetNotTokenized)?;
 
     // Check if from address has locked tokens
     let lock_key = TokenDataKey::TokenLockedUntil(asset_id, from.clone());
@@ -293,16 +379,36 @@ pub fn transfer_tokens(
     store.set(&from_holder_key, &from_ownership);
     store.set(&to_holder_key, &to_ownership);
 
-    // Add to holder list if new
     let holders_list_key = TokenDataKey::TokenHoldersList(asset_id);
     let mut holders: Vec<Address> = store
         .get(&holders_list_key)
         .ok_or(Error::AssetNotTokenized)?;
 
+    // A sender who has moved their entire balance is no longer a holder:
+    // leaving them in the list skews holder counts and dividend distributions
+    // indefinitely (#1792). Keep their `TokenHolder` ownership record, though —
+    // dividends already accrued must stay claimable after the last token leaves.
+    // A self-transfer is excluded: the recipient's credited balance is the one
+    // that matters, so the address must remain listed.
+    if from_ownership.balance == 0 && from != to {
+        if let Some(index) = holders.iter().position(|h| h == from) {
+            holders.remove(index as u32);
+            store.set(&holders_list_key, &holders);
+
+            tokenized_asset.token_holders_count =
+                tokenized_asset.token_holders_count.saturating_sub(1);
+            store.set(&key, &tokenized_asset);
+        }
+    }
+
+    // Add to holder list if new
     let is_new_holder = !holders.iter().any(|h| h == to);
     if is_new_holder {
         holders.push_back(to.clone());
         store.set(&holders_list_key, &holders);
+
+        tokenized_asset.token_holders_count = tokenized_asset.token_holders_count.saturating_add(1);
+        store.set(&key, &tokenized_asset);
     }
 
     // Append audit log
@@ -341,7 +447,9 @@ pub fn get_token_holders(env: &Env, asset_id: u64) -> Result<Vec<Address>, Error
 }
 
 /// Lock tokens until a specific timestamp.
-/// Only the tokenizer of the asset can lock a holder's tokens.
+/// Only the tokenizer of the asset can lock a holder's tokens, for at most
+/// [`get_max_lock_duration`] seconds (the entrypoint also needs the holder's
+/// consent).
 pub fn lock_tokens(
     env: &Env,
     asset_id: u64,
@@ -359,6 +467,15 @@ pub fn lock_tokens(
 
     if tokenized_asset.tokenizer != caller {
         return Err(Error::Unauthorized);
+    }
+
+    // A lock may not reach further into the future than the maximum duration.
+    // Without a cap a tokenizer could lock a holder's balance until `u64::MAX`,
+    // i.e. permanently. The entrypoint additionally requires the holder's own
+    // authorization.
+    let now = env.ledger().timestamp();
+    if until_timestamp.saturating_sub(now) > get_max_lock_duration(env) {
+        return Err(Error::LockDurationTooLong);
     }
 
     let lock_key = TokenDataKey::TokenLockedUntil(asset_id, holder.clone());
@@ -458,6 +575,37 @@ pub fn update_valuation(env: &Env, asset_id: u64, new_valuation: i128) -> Result
 
     // Emit event: (asset_id, new_valuation)
     crate::events::valuation_updated(env, asset_id, new_valuation);
+
+    Ok(())
+}
+
+/// Extend the storage TTL of every persistent entry that makes up a tokenized
+/// asset: the asset record, its holders list and metadata, and each holder's
+/// ownership record.
+///
+/// Permissionless and idempotent, so an off-chain keeper can run it ahead of
+/// expiry to keep inactive-but-still-valid assets from being archived.
+pub fn bump_asset_ttl(env: &Env, asset_id: u64) -> Result<(), Error> {
+    let store = env.storage().persistent();
+
+    let asset_key = TokenDataKey::TokenizedAsset(asset_id);
+    if !store.has(&asset_key) {
+        return Err(Error::AssetNotTokenized);
+    }
+
+    crate::ttl::extend_persistent(env, &asset_key);
+    crate::ttl::extend_persistent(env, &TokenDataKey::TokenMetadata(asset_id));
+
+    let holders_key = TokenDataKey::TokenHoldersList(asset_id);
+    crate::ttl::extend_persistent(env, &holders_key);
+
+    // Extend each holder's ownership record too; otherwise the asset record
+    // survives while the balances quietly expire.
+    if let Some(holders) = store.get::<_, Vec<Address>>(&holders_key) {
+        for holder in holders.iter() {
+            crate::ttl::extend_persistent(env, &TokenDataKey::TokenHolder(asset_id, holder));
+        }
+    }
 
     Ok(())
 }

@@ -65,6 +65,28 @@ pub struct AssetRetired {
     pub timestamp: u64,
 }
 
+/// A branch was registered.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BranchRegistered {
+    #[topic]
+    pub branch_id: BytesN<32>,
+    pub admin: Address,
+    pub timestamp: u64,
+}
+
+/// An asset was assigned to a branch.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AssetAssignedToBranch {
+    #[topic]
+    pub branch_id: BytesN<32>,
+    #[topic]
+    pub asset_id: BytesN<32>,
+    pub caller: Address,
+    pub timestamp: u64,
+}
+
 /// An admin transfer was nominated. The role does **not** move until the
 /// proposed address accepts.
 #[contractevent]
@@ -329,6 +351,79 @@ pub struct LeaseExpired {
     pub timestamp: u64,
 }
 
+/// A lease was terminated early: the asset was returned before the lease's end
+/// date. Distinct from `lease_returned` so consumers can tell a scheduled end
+/// from a break.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaseTerminatedEarly {
+    #[topic]
+    pub lease_id: BytesN<32>,
+    pub caller: Address,
+    pub end_timestamp: u64,
+    pub timestamp: u64,
+}
+
+// ---------------------------------------------------------------------------
+// Insurance
+// ---------------------------------------------------------------------------
+
+/// A policy is approaching its end date. Off-chain services watch for this to
+/// trigger expiry/renewal reminders; it carries no state change on its own.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InsurancePolicyExpiryReminder {
+    #[topic]
+    pub policy_id: BytesN<32>,
+    pub asset_id: BytesN<32>,
+    pub end_date: u64,
+    pub timestamp: u64,
+}
+
+// ---------------------------------------------------------------------------
+// Upgrade and migration
+// ---------------------------------------------------------------------------
+
+/// The contract WASM was upgraded.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContractUpgraded {
+    #[topic]
+    pub admin: Address,
+    pub new_wasm_hash: BytesN<32>,
+    pub version: u32,
+    pub timestamp: u64,
+}
+
+/// A WASM hash was added to the upgrade allowlist.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WasmHashAllowed {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+    pub admin: Address,
+    pub timestamp: u64,
+}
+
+/// A WASM hash was removed from the upgrade allowlist.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WasmHashRemoved {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+    pub admin: Address,
+    pub timestamp: u64,
+}
+
+/// Storage was migrated from one layout version to another.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContractMigrated {
+    pub from_version: u32,
+    pub to_version: u32,
+    pub timestamp: u64,
+}
+
 // ---------------------------------------------------------------------------
 // Emission helpers
 // ---------------------------------------------------------------------------
@@ -376,6 +471,30 @@ pub fn asset_transferred(
 
 pub fn asset_retired(env: &Env, asset_id: &BytesN<32>, caller: &Address) {
     AssetRetired {
+        asset_id: asset_id.clone(),
+        caller: caller.clone(),
+        timestamp: env.ledger().timestamp(),
+    }
+    .publish(env);
+}
+
+pub fn branch_registered(env: &Env, branch_id: &BytesN<32>, admin: &Address) {
+    BranchRegistered {
+        branch_id: branch_id.clone(),
+        admin: admin.clone(),
+        timestamp: env.ledger().timestamp(),
+    }
+    .publish(env);
+}
+
+pub fn asset_assigned_to_branch(
+    env: &Env,
+    branch_id: &BytesN<32>,
+    asset_id: &BytesN<32>,
+    caller: &Address,
+) {
+    AssetAssignedToBranch {
+        branch_id: branch_id.clone(),
         asset_id: asset_id.clone(),
         caller: caller.clone(),
         timestamp: env.ledger().timestamp(),
@@ -613,6 +732,73 @@ pub fn lease_cancelled(env: &Env, lease_id: &BytesN<32>, caller: &Address) {
 pub fn lease_expired(env: &Env, lease_id: &BytesN<32>) {
     LeaseExpired {
         lease_id: lease_id.clone(),
+        timestamp: env.ledger().timestamp(),
+    }
+    .publish(env);
+}
+
+pub fn lease_terminated_early(
+    env: &Env,
+    lease_id: &BytesN<32>,
+    caller: &Address,
+    end_timestamp: u64,
+) {
+    LeaseTerminatedEarly {
+        lease_id: lease_id.clone(),
+        caller: caller.clone(),
+        end_timestamp,
+        timestamp: env.ledger().timestamp(),
+    }
+    .publish(env);
+}
+
+pub fn insurance_policy_expiry_reminder(
+    env: &Env,
+    policy_id: &BytesN<32>,
+    asset_id: &BytesN<32>,
+    end_date: u64,
+) {
+    InsurancePolicyExpiryReminder {
+        policy_id: policy_id.clone(),
+        asset_id: asset_id.clone(),
+        end_date,
+        timestamp: env.ledger().timestamp(),
+    }
+    .publish(env);
+}
+
+pub fn contract_upgraded(env: &Env, admin: &Address, new_wasm_hash: &BytesN<32>, version: u32) {
+    ContractUpgraded {
+        admin: admin.clone(),
+        new_wasm_hash: new_wasm_hash.clone(),
+        version,
+        timestamp: env.ledger().timestamp(),
+    }
+    .publish(env);
+}
+
+pub fn wasm_hash_allowed(env: &Env, admin: &Address, wasm_hash: &BytesN<32>) {
+    WasmHashAllowed {
+        wasm_hash: wasm_hash.clone(),
+        admin: admin.clone(),
+        timestamp: env.ledger().timestamp(),
+    }
+    .publish(env);
+}
+
+pub fn wasm_hash_removed(env: &Env, admin: &Address, wasm_hash: &BytesN<32>) {
+    WasmHashRemoved {
+        wasm_hash: wasm_hash.clone(),
+        admin: admin.clone(),
+        timestamp: env.ledger().timestamp(),
+    }
+    .publish(env);
+}
+
+pub fn contract_migrated(env: &Env, from_version: u32, to_version: u32) {
+    ContractMigrated {
+        from_version,
+        to_version,
         timestamp: env.ledger().timestamp(),
     }
     .publish(env);

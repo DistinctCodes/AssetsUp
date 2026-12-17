@@ -103,6 +103,28 @@ pub enum TokenDataKey {
     DetokenizationProposal(u64),
     /// Stores TokenMetadata for asset_id
     TokenMetadata(u64),
+    /// Stores the recorded ISO country code (jurisdiction) for an address
+    AddressJurisdiction(Address),
+    /// Maps a token symbol to the asset_id that claimed it, so the same
+    /// underlying asset cannot be tokenized twice under a reused symbol.
+    SymbolRegistry(String),
+    /// Maps a token id (`u64`) to the registry asset (`BytesN<32>`) it
+    /// represents, set when the asset is tokenized.
+    RegistryLink(u64),
+    /// Maps a registry asset to the token id that represents it. Present exactly
+    /// while the asset is tokenized; the registry refuses to transfer or retire
+    /// such an asset, and a registry asset can back at most one token id.
+    RegistryTokenized(BytesN<32>),
+    /// Admin-configured maximum token lock duration, in seconds (`u64`).
+    MaxLockDuration,
+    /// Payment token (`Address`) used to pay dividends for a tokenized asset.
+    /// Stored separately so `TokenizedAsset` constructors stay unchanged.
+    DividendToken(u64),
+    /// Stores `Vec<Address>` of admin-managed KYC/compliance attesters. Only an
+    /// admin or one of these addresses may record a holder's jurisdiction;
+    /// holders must not be able to self-attest. Appended last so the XDR
+    /// discriminants of all existing keys stay unchanged across upgrades.
+    JurisdictionAttesters,
 }
 
 /// Represents a tokenized asset on-chain

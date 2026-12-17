@@ -1,5 +1,6 @@
 use crate::tests::helpers::*;
 use crate::types::AssetType;
+use soroban_sdk::testutils::Ledger as _;
 use soroban_sdk::String;
 
 #[test]
@@ -19,6 +20,7 @@ fn test_full_asset_tokenization_workflow() {
     let asset_id = 1u64;
     client.tokenize_asset(
         &asset_id,
+        &asset_id_bytes,
         &String::from_str(&env, "PROP"),
         &1000000i128,
         &6u32,
@@ -38,9 +40,17 @@ fn test_full_asset_tokenization_workflow() {
     assert_eq!(client.get_token_balance(&asset_id, &investor1), 400000);
     assert_eq!(client.get_token_balance(&asset_id, &investor2), 300000);
 
-    // Step 4: Enable revenue sharing and distribute dividends
-    client.enable_revenue_sharing(&asset_id);
-    client.distribute_dividends(&asset_id, &10000i128);
+    // Step 4: Enable revenue sharing, configure and fund a dividend token,
+    // then distribute dividends. The distribution pulls the amount from the
+    // tokenizer into the contract so the credits are fully backed.
+    client.enable_revenue_sharing(&asset_id, &owner);
+    let dividend_token = env
+        .register_stellar_asset_contract_v2(admin.clone())
+        .address();
+    client.set_dividend_token(&asset_id, &dividend_token, &owner);
+    let sac = soroban_sdk::token::StellarAssetClient::new(&env, &dividend_token);
+    sac.mint(&owner, &10000i128);
+    client.distribute_dividends(&asset_id, &10000i128, &owner);
 
     // Verify dividend distribution
     assert_eq!(client.get_unclaimed_dividends(&asset_id, &owner), 3000);
@@ -63,8 +73,10 @@ fn test_governance_and_detokenization_workflow() {
 
     // Setup: Tokenize asset
     let asset_id = 1u64;
+    let registry_id = register_asset_for(&env, &client, &admin, &owner, 1);
     client.tokenize_asset(
         &asset_id,
+        &registry_id,
         &String::from_str(&env, "GOV"),
         &1000000i128,
         &6u32,
@@ -78,6 +90,11 @@ fn test_governance_and_detokenization_workflow() {
     // Distribute tokens
     client.transfer_tokens(&asset_id, &owner, &investor1, &600000i128);
     client.transfer_tokens(&asset_id, &owner, &investor2, &200000i128);
+
+    // Move past the tokenize→detokenize cooldown (#1487).
+    env.ledger().with_mut(|li| {
+        li.timestamp = crate::detokenization::DETOKENIZE_COOLDOWN_SECONDS + 1;
+    });
 
     // Propose detokenization
     let proposal_id = client.propose_detokenization(&asset_id, &owner);
@@ -105,8 +122,10 @@ fn test_transfer_restrictions_workflow() {
 
     // Setup: Tokenize asset
     let asset_id = 1u64;
+    let registry_id = register_asset_for(&env, &client, &admin, &owner, 1);
     client.tokenize_asset(
         &asset_id,
+        &registry_id,
         &String::from_str(&env, "REST"),
         &1000000i128,
         &6u32,
@@ -117,11 +136,11 @@ fn test_transfer_restrictions_workflow() {
         &AssetType::Physical,
     );
 
-    // Set transfer restrictions
-    client.set_transfer_restriction(&asset_id, &true);
+    // Set transfer restrictions (tokenizer/admin only)
+    client.set_transfer_restriction(&asset_id, &true, &owner);
 
-    // Add investor1 to whitelist
-    client.add_to_whitelist(&asset_id, &investor1);
+    // Add investor1 to whitelist (tokenizer/admin only)
+    client.add_to_whitelist(&asset_id, &investor1, &owner);
 
     // Transfer to whitelisted address should succeed
     client.transfer_tokens(&asset_id, &owner, &investor1, &100000i128);
@@ -165,8 +184,10 @@ fn test_token_locking_workflow() {
 
     // Setup: Tokenize and transfer
     let asset_id = 1u64;
+    let registry_id = register_asset_for(&env, &client, &admin, &owner, 1);
     client.tokenize_asset(
         &asset_id,
+        &registry_id,
         &String::from_str(&env, "LOCK"),
         &1000000i128,
         &6u32,
@@ -186,8 +207,8 @@ fn test_token_locking_workflow() {
     // Verify tokens are locked
     assert!(client.is_tokens_locked(&asset_id, &investor));
 
-    // Unlock tokens
-    client.unlock_tokens(&asset_id, &investor);
+    // Unlock tokens (tokenizer/admin only)
+    client.unlock_tokens(&asset_id, &investor, &owner);
 
     // Verify tokens are unlocked
     assert!(!client.is_tokens_locked(&asset_id, &investor));

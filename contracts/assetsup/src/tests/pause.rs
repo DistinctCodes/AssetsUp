@@ -57,6 +57,30 @@ const PAUSE_EXEMPT: &[(&str, &str)] = &[
         "claim_dividends",
         "user exit path: freezing it would trap funds users have already earned",
     ),
+    (
+        "upgrade",
+        "an upgrade is how you fix the incident that caused the pause",
+    ),
+    (
+        "allow_wasm_hash",
+        "upgrade allowlist control; must work while paused to ship the fix",
+    ),
+    (
+        "remove_wasm_hash",
+        "upgrade allowlist control; must work while paused to ship the fix",
+    ),
+    (
+        "migrate",
+        "must run after upgrade to bring storage up to date",
+    ),
+    (
+        "storage_version",
+        "read-only: returns the current storage layout version",
+    ),
+    (
+        "bump_asset_ttl",
+        "keeper path: extending TTL during a pause keeps valid entries from being archived",
+    ),
 ];
 
 /// Reads never mutate, so they are not in scope for the pause.
@@ -142,6 +166,7 @@ fn tokenization_is_blocked_while_paused() {
     assert!(client
         .try_tokenize_asset(
             &1u64,
+            &asset_id(&env, 1),
             &String::from_str(&env, "TKN"),
             &1000i128,
             &7u32,
@@ -157,17 +182,19 @@ fn tokenization_is_blocked_while_paused() {
     assert!(client
         .try_lock_tokens(&1u64, &holder, &100u64, &holder)
         .is_err());
-    assert!(client.try_unlock_tokens(&1u64, &holder).is_err());
+    assert!(client.try_unlock_tokens(&1u64, &holder, &holder).is_err());
 }
 
 #[test]
 fn dividends_and_voting_are_blocked_while_paused() {
     let env = create_env();
-    let (client, _admin) = setup_paused(&env);
+    let (client, admin) = setup_paused(&env);
 
-    assert!(client.try_distribute_dividends(&1u64, &100i128).is_err());
-    assert!(client.try_enable_revenue_sharing(&1u64).is_err());
-    assert!(client.try_disable_revenue_sharing(&1u64).is_err());
+    assert!(client
+        .try_distribute_dividends(&1u64, &100i128, &Address::generate(&env))
+        .is_err());
+    assert!(client.try_enable_revenue_sharing(&1u64, &admin).is_err());
+    assert!(client.try_disable_revenue_sharing(&1u64, &admin).is_err());
     assert!(client
         .try_cast_vote(&1u64, &1u64, &Address::generate(&env))
         .is_err());
@@ -179,8 +206,8 @@ fn transfer_restrictions_are_blocked_while_paused() {
     let (client, _admin) = setup_paused(&env);
     let who = Address::generate(&env);
 
-    assert!(client.try_add_to_whitelist(&1u64, &who).is_err());
-    assert!(client.try_remove_from_whitelist(&1u64, &who).is_err());
+    assert!(client.try_add_to_whitelist(&1u64, &who, &who).is_err());
+    assert!(client.try_remove_from_whitelist(&1u64, &who, &who).is_err());
 }
 
 #[test]

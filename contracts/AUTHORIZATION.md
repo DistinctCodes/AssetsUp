@@ -42,6 +42,72 @@ privileged address.
 `transfer_asset_ownership` was the most serious: a direct path to taking any
 registered asset by naming its owner.
 
+#### Restriction and lock entrypoints
+
+These entrypoints checked the emergency pause but never authenticated anyone;
+the module functions they delegate to contain no `require_auth` of their own.
+Each now takes `caller: Address` last, authenticates it and requires that the
+caller be the tokenized asset's tokenizer or the contract admin. Authentication
+alone is not enough: a well-signed caller holding neither role receives
+`Error::Unauthorized`.
+
+| Entrypoint | Was | Now |
+|---|---|---|
+| `set_geographic_restriction` | pause check only | ✅ `caller`, tokenizer or admin |
+| `add_to_whitelist` | pause check only | ✅ `caller`, tokenizer or admin |
+| `remove_from_whitelist` | pause check only | ✅ `caller`, tokenizer or admin |
+| `set_transfer_restriction` | pause check only | ✅ `caller`, tokenizer or admin |
+| `unlock_tokens` | pause check only | ✅ `caller`, tokenizer or admin |
+
+`unlock_tokens` stays gated on the tokenizer/admin that set the lock rather than
+becoming permissionless after `until_timestamp`. An expired lock is already
+inert for transfers (`is_tokens_locked` returns false), so allowing anyone to
+clear the stored record would only let an outsider rewrite state that belongs to
+the lock setter, with no liveness benefit.
+
+The existing transfer-restriction value logic (including the `geographic_allowed`
+field) is unchanged; only authorization was added.
+
+A designated compliance-officer role was considered for the whitelist flows but
+not added: the tokenizer and the admin already cover the authorized principals,
+and introducing a new stored role would widen the ABI and the storage layout
+without being required by the issue.
+
+This change also closes three of the ⚠️ rows below:
+
+| Entrypoint | Was | Now |
+|---|---|---|
+| `update_valuation` | no auth | ✅ `caller`, must be tokenizer or admin |
+| `distribute_dividends` | no auth | ✅ `caller`, must be tokenizer or admin; pulls funds |
+| `set_dividend_token` | did not exist | ✅ `caller`, must be tokenizer or admin |
+
+`update_valuation` deliberately allows the tokenizer or admin rather than a
+registered oracle: `assetsup` has no oracle registry, and adding one is a
+separate design decision. `distribute_dividends` additionally pulls
+`total_amount` of the configured dividend token from the authenticated caller
+into the contract before crediting holders, so payouts are backed by real
+funds. `claim_dividends` transfers that token from the contract to the holder
+before clearing the ledger. All three share the
+`require_asset_admin_or_tokenizer` helper in `lib.rs`; module functions remain
+unauthenticated and keep their signatures.
+
+The same class of gap is closed here for the token-level setters, and
+jurisdiction attestation is no longer self-service:
+
+| Entrypoint | Was | Now |
+|---|---|---|
+| `enable_revenue_sharing`, `disable_revenue_sharing` | no `require_auth` at all | ✅ `caller`, must be the token's tokenizer or the admin |
+| `set_transfer_restriction` | no `require_auth` at all | ✅ `caller`, must be the token's tokenizer or the admin |
+| `set_address_jurisdiction` | `address.require_auth()` — the holder attested for themselves | ✅ `caller`, must be the admin or an admin-managed KYC/compliance attester |
+
+Holders can no longer declare the jurisdiction that lets them pass an asset's
+geographic allow-list. The attester set is managed by the admin through
+`add_jurisdiction_attester` / `remove_jurisdiction_attester` (both
+admin-authenticated); `is_jurisdiction_attester` and `get_jurisdiction_attesters`
+are read-only. `set_transfer_restriction` now changes only `require_accredited`,
+preserving the geographic allow-list written by `set_geographic_restriction`
+(#1790).
+
 ### Lifecycle and administration
 
 | Entrypoint | Principal | |
@@ -74,13 +140,22 @@ admin.
 | `tokenize_asset` | owner | ✅ |
 | `mint_tokens`, `burn_tokens` | issuer | ✅ |
 | `transfer_tokens` | `from` | ✅ |
-| `lock_tokens` | owner | ✅ |
+| `lock_tokens` | tokenizer **and** holder (unless the same address) | ✅ |
 | `claim_dividends` | `holder` | ✅ |
+| `update_valuation` | `caller`, must be tokenizer or admin | ✅ (added here) |
+| `distribute_dividends` | `caller`, must be tokenizer or admin | ✅ (added here) |
+| `set_dividend_token` | `caller`, must be tokenizer or admin | ✅ (added here) |
 | `cast_vote` | `voter` | ✅ |
 | `propose_detokenization` | `proposer` | ✅ |
-| `unlock_tokens`, `update_valuation`, `distribute_dividends`, `enable_revenue_sharing`, `disable_revenue_sharing`, `execute_detokenization` | — | ⚠️ **no auth** |
-| `set_transfer_restriction`, `add_to_whitelist`, `remove_from_whitelist` | — | ⚠️ **no auth** |
-| `get_token_balance`, `get_token_holders`, `is_tokens_locked`, `get_ownership_percentage`, `get_tokenized_asset`, `get_unclaimed_dividends`, `get_vote_tally`, `has_voted`, `proposal_passed`, `is_whitelisted`, `get_whitelist`, `get_detokenization_proposal`, `is_detokenization_active` | — | 📖 |
+| `unlock_tokens` | `caller`, must be tokenizer or admin | ✅ |
+| `execute_detokenization` | — | ⚠️ **no auth** |
+| `enable_revenue_sharing`, `disable_revenue_sharing`, `set_transfer_restriction` | `caller`, must be the token's tokenizer or the admin | ✅ |
+| `add_to_whitelist`, `remove_from_whitelist` | `caller`, must be tokenizer or admin | ✅ |
+| `set_geographic_restriction` | `caller`, must be tokenizer or admin | ✅ |
+| `set_address_jurisdiction` | `caller`, must be the admin or a KYC/compliance attester | ✅ |
+| `add_jurisdiction_attester`, `remove_jurisdiction_attester` | current admin | ✅ |
+| `is_jurisdiction_attester`, `get_jurisdiction_attesters` | — | 📖 |
+| `get_token_balance`, `get_token_holders`, `is_tokens_locked`, `get_ownership_percentage`, `get_tokenized_asset`, `get_unclaimed_dividends`, `get_address_jurisdiction`, `get_vote_tally`, `has_voted`, `proposal_passed`, `is_whitelisted`, `get_whitelist`, `get_detokenization_proposal`, `is_detokenization_active` | — | 📖 |
 
 The `require_auth` for the ✅ rows lives in the `lib.rs` entrypoint wrapper, not
 in the module function it delegates to. `tokenization.rs`, `dividends.rs`,
@@ -89,12 +164,13 @@ one of those functions directly would bypass authorization. They are
 `pub(crate)` and only reachable through the wrappers today, but that is a
 property of the module layout rather than an enforced boundary.
 
-The ⚠️ rows are **not fixed here.** They are real gaps, but each needs a
+The remaining ⚠️ rows are **not fixed here.** They are real gaps, but each needs a
 decision about *which* principal should be required — the token issuer, the
 asset owner, or the admin — and that is a design question rather than an
 oversight. They are listed so the next change starts from a list rather than a
-search. None is an ownership-transfer path, which is why the four registry
-entrypoints took priority.
+search. The rows gated in this change (revenue-sharing toggles, the
+accredited-investor restriction setter, and jurisdiction attestation) now carry
+the explicit signers shown above.
 
 ---
 
@@ -109,10 +185,10 @@ workspace: every acting address is authenticated.
 | `register_asset` | `registrar` | ✅ |
 | `transfer_asset` | `caller` | ✅ |
 | `retire_asset` | `caller` | ✅ |
-| `add_authorized_registrar` / `add_registrar` | `caller`, must be admin | ✅ |
-| `remove_authorized_registrar` / `remove_registrar` | `caller`, must be admin | ✅ |
+| `add_authorized_registrar` | `caller`, must be admin | ✅ |
+| `remove_authorized_registrar` | `caller`, must be admin | ✅ |
 | `pause_contract`, `unpause_contract` | `caller`, must be admin | ✅ |
-| `get_admin`, `get_asset`, `get_asset_info`, `get_assets_by_owner`, `get_total_count`, `get_total_asset_count`, `is_authorized_registrar`, `get_audit_logs`, `is_paused` | — | 📖 |
+| `get_admin`, `get_asset`, `get_asset_info`, `get_assets_by_owner`, `get_total_count`, `is_authorized_registrar`, `get_audit_logs`, `is_paused` | — | 📖 |
 
 Only `initialize` was unguarded, and it is now authenticated.
 
@@ -228,4 +304,4 @@ point, having already collected the required approvals.
   per-entrypoint, not bound to specific amounts or recipients, so a signature
   authorizing a transfer does not pin *which* transfer. Binding auth to
   arguments on the value-carrying paths is worth a follow-up.
-- The ⚠️ rows under `assetsup` tokenization remain open.
+- The remaining ⚠️ rows under `assetsup` tokenization remain open.

@@ -103,7 +103,7 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
   log "Building ${#CONTRACTS[@]} contracts for wasm32-unknown-unknown (release)"
   for c in "${CONTRACTS[@]}"; do
     log "  building $c"
-    cargo build --package "$c" --target wasm32-unknown-unknown --release
+    cargo build --locked --package "$c" --target wasm32-unknown-unknown --release
   done
 else
   log "Skipping build (--skip-build)"
@@ -162,8 +162,8 @@ invoke "${DEPLOYED[assetsup]}" initialize --admin "$ADMIN" >/dev/null
 log "  contrib.initialize"
 invoke "${DEPLOYED[contrib]}" initialize --admin "$ADMIN" >/dev/null
 
-log "  asset-maintenance.init (registry: assetsup)"
-invoke "${DEPLOYED[asset-maintenance]}" init \
+log "  asset-maintenance.initialize (registry: assetsup)"
+invoke "${DEPLOYED[asset-maintenance]}" initialize \
   --admin "$ADMIN" --registry "${DEPLOYED[assetsup]}" >/dev/null
 
 log "  multisig-transfer.initialize (registry: assetsup)"

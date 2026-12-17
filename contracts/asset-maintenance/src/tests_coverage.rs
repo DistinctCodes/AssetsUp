@@ -9,8 +9,8 @@
 
 extern crate std;
 
-use soroban_sdk::testutils::{Address as _, Ledger as _, LedgerInfo};
-use soroban_sdk::{vec, Address, Env, String, Vec};
+use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _, LedgerInfo};
+use soroban_sdk::{vec, Address, Env, String, Symbol, TryIntoVal, Vec};
 
 use super::*;
 
@@ -38,7 +38,7 @@ fn setup(env: &Env) -> Ctx<'_> {
     let provider = Address::generate(env);
 
     env.mock_all_auths();
-    client.init(&admin, &registry);
+    client.initialize(&admin, &registry);
     client.register_provider(&provider_profile(env, &provider, true));
 
     Ctx {
@@ -151,11 +151,11 @@ fn init_stores_admin_and_registry() {
 }
 
 #[test]
-#[should_panic(expected = "already initialized")]
+#[should_panic(expected = "Error(Contract, #1)")]
 fn init_twice_panics() {
     let env = Env::default();
     let ctx = setup(&env);
-    ctx.client.init(&ctx.admin, &Address::generate(&env));
+    ctx.client.initialize(&ctx.admin, &Address::generate(&env));
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn init_requires_the_admins_authorization() {
     let contract_id = env.register(AssetMaintenanceContract, ());
     let client = AssetMaintenanceContractClient::new(&env, &contract_id);
 
-    let res = client.try_init(&Address::generate(&env), &Address::generate(&env));
+    let res = client.try_initialize(&Address::generate(&env), &Address::generate(&env));
     assert!(res.is_err(), "init must require the admin's authorization");
 }
 
@@ -255,6 +255,36 @@ fn add_maintenance_record_appends_to_history() {
 }
 
 #[test]
+fn add_maintenance_records_batch_appends_every_record() {
+    let env = Env::default();
+    let ctx = setup(&env);
+
+    let records = vec![
+        &env,
+        record(&env, &ctx.provider, 1, 7),
+        record(&env, &ctx.provider, 2, 7),
+        record(&env, &ctx.provider, 3, 8),
+    ];
+
+    ctx.client.add_maintenance_records_batch(&records);
+
+    assert_eq!(ctx.client.get_maintenance_history(&7).len(), 2);
+    assert_eq!(ctx.client.get_maintenance_history(&8).len(), 1);
+}
+
+#[test]
+fn an_empty_maintenance_batch_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let records: Vec<MaintenanceRecord> = Vec::new(&env);
+
+    assert!(ctx
+        .client
+        .try_add_maintenance_records_batch(&records)
+        .is_err());
+}
+
+#[test]
 fn maintenance_history_is_empty_for_an_unknown_asset() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -262,7 +292,7 @@ fn maintenance_history_is_empty_for_an_unknown_asset() {
 }
 
 #[test]
-#[should_panic(expected = "provider not registered")]
+#[should_panic(expected = "Error(Contract, #500)")]
 fn a_record_from_an_unregistered_provider_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -273,7 +303,7 @@ fn a_record_from_an_unregistered_provider_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "provider is inactive")]
+#[should_panic(expected = "Error(Contract, #501)")]
 fn a_record_from_a_deactivated_provider_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -284,7 +314,7 @@ fn a_record_from_a_deactivated_provider_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "service date cannot be in future")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_record_dated_in_the_future_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -319,7 +349,7 @@ fn a_record_dated_far_in_the_past_is_accepted() {
 }
 
 #[test]
-#[should_panic(expected = "cost values must be non-negative")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_record_with_a_negative_cost_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -331,7 +361,7 @@ fn a_record_with_a_negative_cost_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "labor + parts cost must equal total cost")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_record_whose_costs_do_not_balance_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -356,7 +386,7 @@ fn a_zero_cost_record_is_accepted() {
 }
 
 #[test]
-#[should_panic(expected = "condition ratings must be 1-10")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_condition_rating_below_the_range_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -367,7 +397,7 @@ fn a_condition_rating_below_the_range_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "condition ratings must be 1-10")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_condition_rating_above_the_range_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -390,7 +420,7 @@ fn condition_ratings_at_both_ends_of_the_range_are_accepted() {
 }
 
 #[test]
-#[should_panic(expected = "quality rating must be 1-10")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_quality_rating_of_zero_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -401,7 +431,7 @@ fn a_quality_rating_of_zero_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "quality rating must be 1-10")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_quality_rating_above_ten_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -532,7 +562,7 @@ fn get_upcoming_maintenance_is_none_when_nothing_is_scheduled() {
 }
 
 #[test]
-#[should_panic(expected = "frequency must be positive")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_schedule_with_zero_frequency_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -586,7 +616,7 @@ fn get_overdue_maintenance_is_false_without_a_schedule() {
 }
 
 #[test]
-#[should_panic(expected = "no schedule exists for asset")]
+#[should_panic(expected = "Error(Contract, #502)")]
 fn updating_a_schedule_that_does_not_exist_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -612,6 +642,65 @@ fn update_maintenance_schedule_replaces_the_existing_schedule() {
             .next_service_due,
         NOW + 9_000
     );
+}
+
+// ---------------------------------------------------------------------------
+// Cancelling a schedule (#1480)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn cancelling_a_schedule_removes_it() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client
+        .schedule_maintenance(&ctx.admin, &schedule(&env, &ctx.provider, 7, NOW + 500));
+
+    ctx.client.cancel_scheduled_maintenance(&ctx.admin, &7);
+
+    assert!(ctx.client.get_upcoming_maintenance(&7).is_none());
+}
+
+#[test]
+fn cancelling_a_schedule_emits_an_event() {
+    use soroban_sdk::{Symbol, TryIntoVal};
+
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client
+        .schedule_maintenance(&ctx.admin, &schedule(&env, &ctx.provider, 7, NOW + 500));
+
+    ctx.client.cancel_scheduled_maintenance(&ctx.admin, &7);
+
+    let events = env.events().all();
+    assert_eq!(events.len(), 1, "cancellation must emit exactly one event");
+    let (_contract, topics, _data) = events.last().unwrap();
+    let name: Symbol = topics.get(0).unwrap().try_into_val(&env).unwrap();
+    assert_eq!(name, Symbol::new(&env, "maintenance_schedule_cancelled"));
+}
+
+#[test]
+fn cancelling_a_missing_schedule_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+
+    assert!(ctx
+        .client
+        .try_cancel_scheduled_maintenance(&ctx.admin, &7)
+        .is_err());
+}
+
+#[test]
+fn cancelling_a_schedule_does_not_touch_the_append_only_history() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client
+        .add_maintenance_record(&record(&env, &ctx.provider, 1, 7));
+    ctx.client
+        .schedule_maintenance(&ctx.admin, &schedule(&env, &ctx.provider, 7, NOW + 500));
+
+    ctx.client.cancel_scheduled_maintenance(&ctx.admin, &7);
+
+    assert_eq!(ctx.client.get_maintenance_history(&7).len(), 1);
 }
 
 #[test]
@@ -683,7 +772,7 @@ fn get_warranty_is_none_for_an_asset_without_one() {
 }
 
 #[test]
-#[should_panic(expected = "warranty dates invalid")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_warranty_ending_before_it_starts_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -692,7 +781,7 @@ fn a_warranty_ending_before_it_starts_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "warranty dates invalid")]
+#[should_panic(expected = "Error(Contract, #509)")]
 fn a_zero_length_warranty_is_rejected() {
     // Boundary: end must be strictly after start.
     let env = Env::default();
@@ -702,7 +791,7 @@ fn a_zero_length_warranty_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "no warranty exists for asset")]
+#[should_panic(expected = "Error(Contract, #503)")]
 fn updating_a_warranty_that_does_not_exist_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -755,7 +844,7 @@ fn filing_a_claim_increments_the_claim_count() {
 }
 
 #[test]
-#[should_panic(expected = "no warranty found")]
+#[should_panic(expected = "Error(Contract, #503)")]
 fn claiming_against_a_missing_warranty_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -763,7 +852,7 @@ fn claiming_against_a_missing_warranty_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "max claims reached")]
+#[should_panic(expected = "Error(Contract, #506)")]
 fn claiming_beyond_the_maximum_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -777,7 +866,7 @@ fn claiming_beyond_the_maximum_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "warranty has expired")]
+#[should_panic(expected = "Error(Contract, #505)")]
 fn claiming_after_the_warranty_expires_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -792,7 +881,7 @@ fn claiming_after_the_warranty_expires_is_rejected() {
 }
 
 #[test]
-#[should_panic(expected = "warranty is not active")]
+#[should_panic(expected = "Error(Contract, #504)")]
 fn claiming_against_a_voided_warranty_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
@@ -852,14 +941,18 @@ fn acknowledging_an_alert_marks_it_and_records_who() {
 }
 
 #[test]
-fn acknowledging_an_out_of_range_alert_index_is_a_no_op() {
+fn acknowledging_an_out_of_range_alert_index_is_rejected() {
     let env = Env::default();
     let ctx = setup(&env);
     ctx.client.create_maintenance_alert(&alert(&env, 7));
 
-    ctx.client
-        .acknowledge_maintenance_alert(&7, &99, &Address::generate(&env));
-
+    // [SC-69]: an out-of-bounds index must be rejected with a typed panic,
+    // not silently accepted (nor allowed to index the vector unchecked).
+    assert!(ctx
+        .client
+        .try_acknowledge_maintenance_alert(&7, &99, &Address::generate(&env))
+        .is_err());
+    // The failed call acknowledged nothing.
     assert!(!ctx.client.get_alerts(&7).get(0).unwrap().acknowledged);
 }
 
@@ -973,4 +1066,488 @@ fn parts_replaced_and_documents_round_trip() {
     assert_eq!(stored.parts_replaced, expected_parts);
     assert_eq!(stored.documents_ipfs.len(), 1);
     assert_eq!(stored.technician_id, String::from_str(&env, "tech-01"));
+}
+
+// ---------------------------------------------------------------------------
+// Paginated getters (#1658)
+// ---------------------------------------------------------------------------
+
+/// More records than one page can hold, so the cap is actually exercised.
+const LONG_HISTORY: u64 = MAX_PAGE_SIZE as u64 + 10;
+
+fn long_history(env: &Env) -> (Ctx<'_>, u64) {
+    let ctx = setup(env);
+    let asset_id = 7u64;
+    for id in 1..=LONG_HISTORY {
+        ctx.client
+            .add_maintenance_record(&record(env, &ctx.provider, id, asset_id));
+    }
+    (ctx, asset_id)
+}
+
+#[test]
+fn history_pages_are_capped_and_cover_a_history_longer_than_the_cap() {
+    let env = Env::default();
+    let (ctx, asset_id) = long_history(&env);
+
+    assert_eq!(
+        ctx.client.get_maintenance_history_count(&asset_id),
+        LONG_HISTORY as u32
+    );
+
+    // Asking for far more than the cap still returns at most one capped page.
+    let first = ctx
+        .client
+        .get_maintenance_history_page(&asset_id, &0, &1_000);
+    assert_eq!(first.len(), MAX_PAGE_SIZE);
+    assert_eq!(first.get(0).unwrap().record_id, 1);
+
+    // The second page holds the remainder.
+    let second = ctx
+        .client
+        .get_maintenance_history_page(&asset_id, &MAX_PAGE_SIZE, &1_000);
+    assert_eq!(second.len(), 10);
+    assert_eq!(second.get(0).unwrap().record_id, MAX_PAGE_SIZE as u64 + 1);
+    assert_eq!(second.get(9).unwrap().record_id, LONG_HISTORY);
+}
+
+#[test]
+fn a_partial_page_returns_exactly_the_requested_window() {
+    let env = Env::default();
+    let (ctx, asset_id) = long_history(&env);
+
+    let page = ctx.client.get_maintenance_history_page(&asset_id, &5, &3);
+
+    assert_eq!(page.len(), 3);
+    assert_eq!(page.get(0).unwrap().record_id, 6);
+    assert_eq!(page.get(2).unwrap().record_id, 8);
+}
+
+#[test]
+fn a_page_past_the_end_is_empty_and_an_unknown_asset_has_no_pages() {
+    let env = Env::default();
+    let (ctx, asset_id) = long_history(&env);
+
+    assert_eq!(
+        ctx.client
+            .get_maintenance_history_page(&asset_id, &1_000, &10)
+            .len(),
+        0
+    );
+    assert_eq!(ctx.client.get_maintenance_history_count(&999), 0);
+    assert_eq!(
+        ctx.client.get_maintenance_history_page(&999, &0, &10).len(),
+        0
+    );
+}
+
+#[test]
+fn a_zero_limit_returns_an_empty_page() {
+    let env = Env::default();
+    let (ctx, asset_id) = long_history(&env);
+
+    assert_eq!(
+        ctx.client
+            .get_maintenance_history_page(&asset_id, &0, &0)
+            .len(),
+        0
+    );
+}
+
+#[test]
+fn the_unpaged_getter_still_returns_the_whole_history() {
+    let env = Env::default();
+    let (ctx, asset_id) = long_history(&env);
+
+    assert_eq!(
+        ctx.client.get_maintenance_history(&asset_id).len() as u64,
+        LONG_HISTORY
+    );
+}
+
+#[test]
+fn alert_pages_are_capped_and_counted() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let asset_id = 7u64;
+    for _ in 0..(MAX_PAGE_SIZE + 5) {
+        ctx.client.create_maintenance_alert(&alert(&env, asset_id));
+    }
+
+    assert_eq!(ctx.client.get_alerts_count(&asset_id), MAX_PAGE_SIZE + 5);
+    assert_eq!(
+        ctx.client.get_alerts_page(&asset_id, &0, &1_000).len(),
+        MAX_PAGE_SIZE
+    );
+    assert_eq!(
+        ctx.client
+            .get_alerts_page(&asset_id, &MAX_PAGE_SIZE, &1_000)
+            .len(),
+        5
+    );
+    assert_eq!(ctx.client.get_alerts_page(&asset_id, &1_000, &10).len(), 0);
+    assert_eq!(ctx.client.get_alerts_count(&999), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Burned assets (#1477)
+// ---------------------------------------------------------------------------
+
+fn last_event_name(env: &Env) -> Symbol {
+    let events = env.events().all();
+    let (_contract, topics, _data) = events.last().expect("an event was published");
+    topics
+        .get(0)
+        .expect("every contractevent carries a name topic")
+        .try_into_val(env)
+        .expect("topic 0 must decode as a Symbol")
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #514)")]
+fn scheduling_maintenance_for_a_burned_asset_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client.mark_asset_burned(&7);
+
+    ctx.client
+        .schedule_maintenance(&ctx.admin, &schedule(&env, &ctx.provider, 7, NOW + 500));
+}
+
+#[test]
+fn a_burned_asset_has_no_schedule_and_emits_a_marker_event() {
+    let env = Env::default();
+    let ctx = setup(&env);
+
+    ctx.client.mark_asset_burned(&7);
+    assert_eq!(
+        last_event_name(&env),
+        Symbol::new(&env, "asset_marked_burned")
+    );
+
+    assert!(ctx.client.is_asset_burned(&7));
+    assert!(ctx.client.get_upcoming_maintenance(&7).is_none());
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #514)")]
+fn updating_a_schedule_for_a_burned_asset_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client
+        .schedule_maintenance(&ctx.admin, &schedule(&env, &ctx.provider, 7, NOW + 500));
+    ctx.client.mark_asset_burned(&7);
+
+    ctx.client
+        .update_maintenance_schedule(&ctx.admin, &schedule(&env, &ctx.provider, 7, NOW + 9_000));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #514)")]
+fn logging_maintenance_for_a_burned_asset_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client.mark_asset_burned(&7);
+
+    ctx.client
+        .add_maintenance_record(&record(&env, &ctx.provider, 1, 7));
+}
+
+#[test]
+fn marking_an_asset_burned_requires_the_admins_authorization() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    env.set_auths(&[]);
+
+    assert!(ctx.client.try_mark_asset_burned(&7).is_err());
+    assert!(!ctx.client.is_asset_burned(&7));
+}
+
+// ---------------------------------------------------------------------------
+// Emergency pause (#1478)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn pausing_blocks_maintenance_logging_and_unpausing_restores_it() {
+    let env = Env::default();
+    let ctx = setup(&env);
+
+    ctx.client.pause_contract(&ctx.admin);
+    assert!(ctx.client.is_paused());
+
+    assert!(ctx
+        .client
+        .try_add_maintenance_record(&record(&env, &ctx.provider, 1, 7))
+        .is_err());
+    let batch = vec![&env, record(&env, &ctx.provider, 2, 7)];
+    assert!(ctx
+        .client
+        .try_add_maintenance_records_batch(&batch)
+        .is_err());
+    assert!(ctx
+        .client
+        .try_complete_scheduled_maintenance(&7, &record(&env, &ctx.provider, 3, 7))
+        .is_err());
+    assert!(ctx
+        .client
+        .try_schedule_maintenance(&ctx.admin, &schedule(&env, &ctx.provider, 7, NOW + 500))
+        .is_err());
+    assert_eq!(ctx.client.get_maintenance_history(&7).len(), 0);
+
+    ctx.client.unpause_contract(&ctx.admin);
+    assert!(!ctx.client.is_paused());
+    ctx.client
+        .add_maintenance_record(&record(&env, &ctx.provider, 1, 7));
+    assert_eq!(ctx.client.get_maintenance_history(&7).len(), 1);
+}
+
+#[test]
+fn pause_and_unpause_emit_events() {
+    let env = Env::default();
+    let ctx = setup(&env);
+
+    ctx.client.pause_contract(&ctx.admin);
+    assert_eq!(last_event_name(&env), Symbol::new(&env, "contract_paused"));
+
+    ctx.client.unpause_contract(&ctx.admin);
+    assert_eq!(
+        last_event_name(&env),
+        Symbol::new(&env, "contract_unpaused")
+    );
+}
+
+#[test]
+fn pausing_requires_the_admins_authorization() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let stranger = Address::generate(&env);
+    env.set_auths(&[]);
+
+    assert!(ctx.client.try_pause_contract(&stranger).is_err());
+    assert!(!ctx.client.is_paused());
+}
+
+#[test]
+fn reads_still_work_while_paused() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client
+        .add_maintenance_record(&record(&env, &ctx.provider, 1, 7));
+    ctx.client.pause_contract(&ctx.admin);
+
+    assert_eq!(ctx.client.get_maintenance_history(&7).len(), 1);
+    assert_eq!(ctx.client.get_asset_stats(&7).service_count, 1);
+    assert_eq!(ctx.client.get_admin(), ctx.admin);
+}
+
+#[test]
+fn every_mutating_entrypoint_is_covered_by_the_pause_guard() {
+    let source = include_str!("lib.rs");
+    let exempt = [
+        "initialize",
+        "pause_contract",
+        "unpause_contract",
+        "propose_admin",
+        "accept_admin",
+        "cancel_admin_proposal",
+    ];
+    let is_read = |name: &str| {
+        name.starts_with("get_")
+            || name.starts_with("is_")
+            || name.starts_with("calculate_")
+            || name == "storage_version"
+    };
+
+    let mut unguarded: std::vec::Vec<&str> = std::vec::Vec::new();
+    for part in source.split("\n    pub fn ").skip(1) {
+        let name = part.split('(').next().unwrap_or("").trim();
+        if name.is_empty() || is_read(name) || exempt.contains(&name) {
+            continue;
+        }
+        if !part.contains("require_not_paused") {
+            unguarded.push(name);
+        }
+    }
+
+    assert!(
+        unguarded.is_empty(),
+        "mutating entrypoints without a pause guard: {unguarded:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Voiding and amending records (#1479)
+// ---------------------------------------------------------------------------
+
+fn reason(env: &Env) -> String {
+    String::from_str(env, "mistaken cost")
+}
+
+#[test]
+fn voiding_a_record_keeps_the_history_and_marks_the_annotation() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let original = record(&env, &ctx.provider, 1, 7);
+    ctx.client.add_maintenance_record(&original);
+    ctx.client
+        .add_maintenance_record(&record(&env, &ctx.provider, 2, 7));
+
+    ctx.client.void_maintenance_record(&7, &0, &reason(&env));
+    assert_eq!(
+        last_event_name(&env),
+        Symbol::new(&env, "maintenance_record_voided")
+    );
+
+    let history = ctx.client.get_maintenance_history(&7);
+    assert_eq!(history.len(), 2);
+    assert_eq!(history.get(0).unwrap(), original);
+    assert_eq!(history.get(1).unwrap().record_id, 2);
+
+    assert!(ctx.client.is_record_void(&7, &0));
+    assert!(!ctx.client.is_record_void(&7, &1));
+    let annotation = ctx.client.get_record_annotation(&7, &0).unwrap();
+    assert_eq!(annotation.status, RecordStatus::Void);
+    assert_eq!(annotation.reason, reason(&env));
+    assert_eq!(annotation.actor, ctx.admin);
+    assert_eq!(annotation.correction_index, None);
+    assert_eq!(ctx.client.get_annotated_record_indices(&7), vec![&env, 0]);
+}
+
+#[test]
+fn amending_a_record_appends_a_linked_correction() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let original = record(&env, &ctx.provider, 1, 7);
+    ctx.client.add_maintenance_record(&original);
+
+    let mut correction = original.clone();
+    correction.total_cost = 120;
+    correction.labor_cost = 80;
+    correction.parts_cost = 40;
+    correction.description = String::from_str(&env, "Corrected service");
+    ctx.client
+        .amend_maintenance_record(&7, &0, &correction, &reason(&env));
+    assert_eq!(
+        last_event_name(&env),
+        Symbol::new(&env, "maintenance_record_amended")
+    );
+
+    let history = ctx.client.get_maintenance_history(&7);
+    assert_eq!(history.len(), 2);
+    assert_eq!(history.get(0).unwrap(), original);
+    assert_eq!(history.get(1).unwrap(), correction);
+
+    let annotation = ctx.client.get_record_annotation(&7, &0).unwrap();
+    assert_eq!(annotation.status, RecordStatus::Amended);
+    assert_eq!(annotation.correction_index, Some(1));
+    assert!(!ctx.client.is_record_void(&7, &0));
+    assert_eq!(ctx.client.get_annotated_record_indices(&7), vec![&env, 0]);
+    assert_eq!(ctx.client.calculate_total_maintenance_cost(&7), 220);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #512)")]
+fn voiding_a_missing_record_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+
+    ctx.client.void_maintenance_record(&7, &0, &reason(&env));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #513)")]
+fn a_record_cannot_be_resolved_twice() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client
+        .add_maintenance_record(&record(&env, &ctx.provider, 1, 7));
+
+    ctx.client.void_maintenance_record(&7, &0, &reason(&env));
+    ctx.client
+        .amend_maintenance_record(&7, &0, &record(&env, &ctx.provider, 1, 7), &reason(&env));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #509)")]
+fn amending_a_record_with_a_different_provider_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    ctx.client
+        .add_maintenance_record(&record(&env, &ctx.provider, 1, 7));
+    let stranger = Address::generate(&env);
+
+    ctx.client
+        .amend_maintenance_record(&7, &0, &record(&env, &stranger, 1, 7), &reason(&env));
+}
+
+#[test]
+fn voiding_and_amending_require_the_admins_authorization() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let r = record(&env, &ctx.provider, 1, 7);
+    ctx.client.add_maintenance_record(&r);
+    env.set_auths(&[]);
+
+    assert!(ctx
+        .client
+        .try_void_maintenance_record(&7, &0, &reason(&env))
+        .is_err());
+    assert!(ctx
+        .client
+        .try_amend_maintenance_record(&7, &0, &r, &reason(&env))
+        .is_err());
+    assert!(ctx.client.get_record_annotation(&7, &0).is_none());
+}
+
+#[test]
+fn void_and_amend_are_blocked_while_paused() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let r = record(&env, &ctx.provider, 1, 7);
+    ctx.client.add_maintenance_record(&r);
+    ctx.client.pause_contract(&ctx.admin);
+
+    assert!(ctx
+        .client
+        .try_void_maintenance_record(&7, &0, &reason(&env))
+        .is_err());
+    assert!(ctx
+        .client
+        .try_amend_maintenance_record(&7, &0, &r, &reason(&env))
+        .is_err());
+    assert_eq!(ctx.client.get_maintenance_history(&7).len(), 1);
+}
+
+#[test]
+fn a_batch_over_the_cap_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let mut records = vec![&env];
+    for i in 0..=MAX_BATCH_SIZE {
+        records.push_back(record(&env, &ctx.provider, i as u64 + 1, 7));
+    }
+
+    let res = ctx.client.try_add_maintenance_records_batch(&records);
+    assert_eq!(
+        res,
+        Err(Ok(soroban_sdk::Error::from_contract_error(
+            Error::BatchTooLarge as u32
+        )))
+    );
+}
+
+#[test]
+fn completing_with_a_mismatched_asset_id_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+
+    let res = ctx
+        .client
+        .try_complete_scheduled_maintenance(&8, &record(&env, &ctx.provider, 1, 7));
+    assert_eq!(
+        res,
+        Err(Ok(soroban_sdk::Error::from_contract_error(
+            Error::AssetIdMismatch as u32
+        )))
+    );
 }

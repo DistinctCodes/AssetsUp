@@ -131,32 +131,44 @@ fn freeze_and_unfreeze_emit_distinct_events() {
     let (client, _admin, alice, bob) = setup(&env);
 
     client.emergency_freeze(&alice);
+    client.emergency_freeze(&bob);
     let topics = last_topics(&env);
     assert_eq!(
         event_name(&env, &topics),
         Symbol::new(&env, "wallet_frozen")
     );
 
-    // Unfreezing requires an owner, not the admin.
-    client.emergency_unfreeze(&bob);
-    let topics = last_topics(&env);
-    assert_eq!(
-        event_name(&env, &topics),
-        Symbol::new(&env, "wallet_unfrozen")
-    );
+    // Unfreezing takes a threshold proposal.
+    let id = client.propose_unfreeze(&alice);
+    client.confirm_proposal(&alice, &id);
+    client.confirm_proposal(&bob, &id);
+    assert!(event_names(&env).contains(Symbol::new(&env, "wallet_unfrozen")));
 }
 
 #[test]
-fn set_daily_limit_emits_daily_limit_changed() {
-    // set_daily_limit was silent before the event catalogue.
+fn a_daily_limit_proposal_emits_daily_limit_changed() {
     let env = Env::default();
-    let (client, _admin, alice, _bob) = setup(&env);
+    let (client, _admin, alice, bob) = setup(&env);
 
-    client.set_daily_limit(&alice, &1_000u128);
+    let id = client.propose_daily_limit(&alice, &1_000u128);
+    client.confirm_proposal(&alice, &id);
+    client.confirm_proposal(&bob, &id);
 
-    let topics = last_topics(&env);
-    assert_eq!(
-        event_name(&env, &topics),
-        Symbol::new(&env, "daily_limit_changed")
-    );
+    assert!(event_names(&env).contains(Symbol::new(&env, "daily_limit_changed")));
+}
+
+#[test]
+fn wallet_initialized_event_carries_the_threshold() {
+    // Topics identify the event; the payload map carries the other fields.
+    let env = Env::default();
+    let (_client, _admin, _alice, _bob) = setup(&env);
+
+    let (_contract, _topics, data) = env.events().all().last().unwrap();
+    let payload: soroban_sdk::Map<Symbol, Val> = data.try_into_val(&env).unwrap();
+    let threshold: u32 = payload
+        .get(Symbol::new(&env, "threshold"))
+        .unwrap()
+        .try_into_val(&env)
+        .unwrap();
+    assert_eq!(threshold, 2);
 }

@@ -1,9 +1,19 @@
 mod asset_registry_tests;
 
-mod detokenization;
-mod dividends;
-mod tokenization;
-mod voting;
+// The following modules tested assetsup APIs and were never compiled into
+// contrib (see SC-57 / SC-61). Removed so `cargo test -p contrib` only
+// exercises live ContribContract entrypoints.
+// mod detokenization;
+// mod dividends;
+// mod tokenization;
+// mod voting;
+
+mod escrow;
+mod escrow_staking_integration;
+mod insurance_auth;
+mod kyc;
+mod oracle;
+mod staking;
 use crate::{Asset, AssetStatus, ContribContract, ContribContractClient};
 use soroban_sdk::{
     testutils::Address as _, testutils::Events as _, Address, BytesN, Env, String, Symbol,
@@ -60,7 +70,7 @@ fn test_register_asset_success() {
     env.mock_all_auths();
     client.register_asset(&admin, &asset);
 
-    let stored = client.get_asset(&asset_id).unwrap();
+    let stored = client.get_asset(&asset_id);
     assert_eq!(stored.id, asset_id);
     assert_eq!(stored.name, String::from_str(&env, "Test Asset"));
     assert_eq!(stored.owner, owner);

@@ -64,6 +64,8 @@ pub enum ProposalType {
     AddOwner,
     RemoveOwner,
     ChangeThreshold,
+    Unfreeze,
+    ChangeDailyLimit(u128),
 }
 
 #[contracttype]
@@ -102,5 +104,15 @@ pub enum DataKey {
     NextProposalId,             // u64
     Proposal(u64),
     ProposalConfirmation(u64, Address),
-    Admin, // Address (for initialization)
+    Admin,       // Address (for initialization)
+    FreezeVotes, // (u64 first vote timestamp, Vec<Address>)
 }
+
+/// How long freeze votes stay valid after the first one.
+pub const FREEZE_VOTE_WINDOW_SECS: u64 = 86_400;
+
+/// Layout version of the wallet's persisted storage (`DataKey`, `Transaction`,
+/// `OwnerProfile`, `OwnershipProposal`). Bump it on any breaking change to
+/// those types so an upgrade can detect and migrate older wallets.
+#[allow(dead_code)]
+pub const STORAGE_VERSION: u32 = 1;

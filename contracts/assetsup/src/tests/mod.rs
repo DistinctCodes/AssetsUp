@@ -9,9 +9,12 @@ mod audit_trail;
 mod auth;
 mod initialization;
 mod pause;
+mod pause_ttl;
+mod paging;
 
 // Tokenization and ownership tests
 mod detokenization;
+mod dividend_payouts;
 mod dividends;
 mod tokenization;
 mod transfer_restrictions;
@@ -24,13 +27,7 @@ mod insurance;
 mod integration_full;
 
 // Legacy test modules (if still needed)
-mod detokenization_new;
-mod dividends_new;
-mod insurance_new;
 mod integration;
-mod tokenization_new;
-mod transfer_restrictions_new;
-mod voting_new;
 
 // Storage TTL policy tests
 mod ttl;
@@ -40,3 +37,9 @@ mod upgrade;
 
 // Property-based tests for share accounting
 mod proptests;
+
+// Payload assertions for every event helper
+mod event_payloads;
+
+// Tokenization linked to the registry; lock caps and consent
+mod tokenization_linkage;

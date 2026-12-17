@@ -105,9 +105,28 @@ permanently bricks administration. A two-step transfer is tracked in [SC-48].
 > [SC-42]; it is the highest-severity item in the workspace.
 
 Reads: `get_asset`, `get_asset_info`, `batch_get_asset_info`,
-`get_assets_by_owner`, `check_asset_exists`, `get_total_asset_count`,
-`get_admin`, `is_paused`, `is_authorized_registrar`, `get_contract_metadata`,
-`get_asset_audit_logs`.
+`get_assets_by_owner`, `get_asset_transfer_history`, `check_asset_exists`,
+`get_total_asset_count`, `get_admin`, `is_paused`, `is_authorized_registrar`,
+`get_contract_metadata`, `get_asset_audit_logs`.
+
+### Branches
+
+| Entrypoint | Auth |
+|---|---|
+| `register_branch` | admin |
+| `assign_asset_to_branch` | admin or branch admin |
+| `get_branch`, `get_branch_assets` | — |
+
+`assign_asset_to_branch` rejects an unknown branch (`BranchNotFound`) and an
+unknown asset (`AssetNotFound`), so an asset can never be pointed at a stale or
+misspelled branch id.
+
+### Transfer history
+
+`get_asset_transfer_history` returns the asset's append-only list of ownership
+transfers (oldest first), recorded on every `transfer_asset_ownership` call. The
+on-chain audit log and its reconciliation with the off-chain `audit-logs`
+service are documented in [`src/audit.rs`](src/audit.rs).
 
 ### Tokenization
 
@@ -116,12 +135,34 @@ Reads: `get_asset`, `get_asset_info`, `batch_get_asset_info`,
 | `tokenize_asset` | owner |
 | `mint_tokens`, `burn_tokens` | issuer |
 | `transfer_tokens` | `from` |
-| `lock_tokens` | owner |
-| `unlock_tokens` | — |
+| `lock_tokens` | tokenizer **and** holder (unless they are the same address) |
+| `set_max_lock_duration` | admin |
+| `unlock_tokens` | tokenizer or admin |
 | `update_valuation` | — |
+| `bump_asset_ttl` | — (permissionless keeper) |
+
+`tokenize_asset(asset_id, registry_asset_id, ...)` takes the registry asset the
+token represents. It fails unless that asset exists (`AssetNotFound`), is not
+retired (`AssetRetired`), is owned by the tokenizer (`Unauthorized`) and is not
+already tokenized (`AssetAlreadyTokenized`). While tokenized, the registry asset
+cannot be transferred or retired directly (`AssetIsTokenized`, `135`); executing
+a detokenization releases it. `lock_tokens` is capped at
+`get_max_lock_duration` seconds (one year unless the admin changes it with
+`set_max_lock_duration`), otherwise `LockDurationTooLong` (`133`); the holder
+must authorize the lock as well, so a tokenizer cannot freeze a balance without
+consent.
 
 Reads: `get_token_balance`, `get_token_holders`, `is_tokens_locked`,
+`get_registry_asset_of_token`, `get_max_lock_duration`,
 `get_ownership_percentage`, `get_tokenized_asset`.
+
+`bump_asset_ttl` extends the storage TTL of an asset's persistent entries so a
+keeper can stop an inactive-but-valid asset being archived. It is idempotent
+and exempt from the pause.
+
+A token symbol may be claimed by at most one tokenized asset. Reusing a symbol
+is rejected with `DuplicateTokenSymbol` (`132`), which stops the same underlying
+asset being tokenized twice under different ids.
 
 ### Dividends, voting, detokenization
 
@@ -137,10 +178,23 @@ Reads: `get_token_balance`, `get_token_holders`, `is_tokens_locked`,
 Reads: `get_unclaimed_dividends`, `get_vote_tally`, `has_voted`,
 `proposal_passed`, `get_detokenization_proposal`, `is_detokenization_active`.
 
+`propose_detokenization` is rejected with `DetokenizationCooldownActive` (`163`)
+until `DETOKENIZE_COOLDOWN_SECONDS` (7 days) have elapsed since the asset was
+tokenized, preventing immediate tokenize→detokenize round-trips.
+
 ### Transfer restrictions
 
 `set_transfer_restriction`, `add_to_whitelist`, `remove_from_whitelist`,
-`is_whitelisted`, `get_whitelist`. None currently call `require_auth`.
+`is_whitelisted`, `get_whitelist`, plus jurisdiction rules:
+`set_geographic_restriction`, `set_address_jurisdiction`,
+`get_address_jurisdiction`. The mutating restriction setters require a `caller`
+that authenticates and is the asset's tokenizer or the contract admin;
+`set_address_jurisdiction` is self-authenticated. See
+[`AUTHORIZATION.md`](../AUTHORIZATION.md).
+
+When an asset has a non-empty `geographic_allowed` allow-list, `validate_transfer`
+requires the recipient to have a recorded jurisdiction that appears in it, or
+fails with `GeographicRestriction`.
 
 ### Leasing and insurance
 
@@ -151,6 +205,15 @@ Reads: `get_unclaimed_dividends`, `get_vote_tally`, `has_voted`,
 | `create_insurance_policy` | insurer |
 | `cancel_insurance_policy`, `suspend_insurance_policy`, `renew_insurance_policy` | `caller`/insurer |
 | `expire_insurance_policy` | — |
+| `emit_insurance_expiry_reminder` | — (permissionless keeper) |
+
+Reads: `is_insurance_expiry_reminder_due`.
+
+`emit_insurance_expiry_reminder` only emits once a policy is inside its
+`POLICY_EXPIRY_REMINDER_WINDOW_SECONDS` (7 day) pre-expiry window, giving
+off-chain services a chain-native renewal signal. A vote outcome now also
+requires a `QUORUM_PERCENT` (30%) turnout in addition to the approval
+threshold.
 
 ## Events
 
@@ -163,7 +226,9 @@ Reads: `get_unclaimed_dividends`, `get_vote_tally`, `has_voted`,
 | `("admin_chg",)` | `update_admin` |
 | `("c_pause",)` | `pause_contract` |
 | `("c_unpause",)` | `unpause_contract` |
+| `("branch_registered",)`, `("asset_assigned_to_branch",)` | `register_branch`, `assign_asset_to_branch` |
 | `("lease_new",)`, `("lease_ret",)`, `("lease_can",)`, `("lease_exp",)` | lease lifecycle |
+| `lease_terminated_early` | `return_leased_asset` when returned before the end date |
 
 Tokenization, dividends, voting, and detokenization emit events too; see the
 respective modules. Registrar allowlist changes emit **no** event. See [SC-36]
@@ -171,10 +236,11 @@ for the workspace-wide event catalogue.
 
 ## Errors
 
-`Error`, defined in [`src/error.rs`](src/error.rs), codes 1–46, grouped by
-concern (registry 1–9, tokenization 10–20, voting 21–25, dividends 26–27,
-detokenization 28–29, valuation 30, holders 31, math 32–33, contract state
-34–35, validation 36–39, leasing 40–46).
+`Error`, defined in [`src/error.rs`](src/error.rs), follows the workspace
+allocation in [`../ERRORS.md`](../ERRORS.md): shared codes 1–99 mean the same
+thing in every contract, and `assetsup`-specific codes occupy 100–199 (registry
+100–119, tokenization 120–139, voting 140–149, dividends 150–159, detokenization
+160–169, validation 170–179, leasing and insurance 180–199).
 
 Note that most entrypoints return `Result<_, Error>`, but `handle_error` panics
 with the error instead of returning it in some paths, so callers see a trap

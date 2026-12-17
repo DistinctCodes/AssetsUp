@@ -60,6 +60,8 @@ pub enum Error {
     InvalidPayment = 106,
     /// The contract has not been initialized with its metadata.
     ContractNotInitialized = 107,
+    /// A batch call named more ids than the documented maximum.
+    BatchTooLarge = 108,
 
     // ---------------------------------------------------------------
     // Tokenization and balances: 120–139
@@ -88,6 +90,20 @@ pub enum Error {
     GeographicRestriction = 130,
     /// No ownership record exists for this holder.
     HolderNotFound = 131,
+    /// The token symbol is already claimed by another tokenized asset. A unique
+    /// symbol per underlying asset is the on-chain guard against tokenizing the
+    /// same asset twice under a different id.
+    DuplicateTokenSymbol = 132,
+    /// A token lock would last longer than the configured maximum lock
+    /// duration. A tokenizer must not be able to freeze a holder's balance
+    /// indefinitely.
+    LockDurationTooLong = 133,
+    /// The registry asset is retired and cannot be tokenized.
+    AssetRetired = 134,
+    /// The registry asset is tokenized: its ownership is represented by its
+    /// tokens, so it cannot be transferred or retired directly until it is
+    /// detokenized.
+    AssetIsTokenized = 135,
 
     // ---------------------------------------------------------------
     // Voting: 140–149
@@ -120,6 +136,9 @@ pub enum Error {
     DetokenizationAlreadyProposed = 161,
     /// The supplied valuation is zero or negative.
     InvalidValuation = 162,
+    /// Detokenization was proposed before the post-tokenization cooldown
+    /// elapsed. Prevents rapid wash-tokenizing.
+    DetokenizationCooldownActive = 163,
 
     // ---------------------------------------------------------------
     // Validation: 170–179
@@ -150,6 +169,25 @@ pub enum Error {
     LeaseNotExpired = 185,
     /// The supplied start and end timestamps are inconsistent.
     InvalidTimestamps = 186,
+    /// No expiry reminder is due: the policy is inactive, already expired, or
+    /// still outside its pre-expiry reminder window.
+    ExpiryReminderNotDue = 187,
+    /// No insurance policy is stored under this id.
+    PolicyNotFound = 188,
+    /// No insurance claim is stored under this id.
+    ClaimNotFound = 189,
+    /// The policy is not in a state that permits this action.
+    InvalidPolicyStatus = 190,
+    /// The claim is not in a state that permits this action.
+    InvalidClaimStatus = 191,
+    /// The policy terms are unusable (bad coverage, premium, or dates).
+    InvalidPolicyTerms = 192,
+    /// The claim amount is zero, negative, or above the policy coverage.
+    InvalidClaimAmount = 193,
+    /// A policy with this id already exists.
+    PolicyAlreadyExists = 194,
+    /// A claim with this id already exists.
+    ClaimAlreadyExists = 195,
 }
 
 pub fn handle_error(env: &Env, error: Error) -> ! {
@@ -211,6 +249,7 @@ mod tests {
             Error::SubscriptionAlreadyExists as u32,
             Error::InvalidPayment as u32,
             Error::ContractNotInitialized as u32,
+            Error::BatchTooLarge as u32,
             Error::AssetAlreadyTokenized as u32,
             Error::AssetNotTokenized as u32,
             Error::InvalidTokenSupply as u32,
@@ -223,6 +262,10 @@ mod tests {
             Error::AccreditedInvestorRequired as u32,
             Error::GeographicRestriction as u32,
             Error::HolderNotFound as u32,
+            Error::DuplicateTokenSymbol as u32,
+            Error::LockDurationTooLong as u32,
+            Error::AssetRetired as u32,
+            Error::AssetIsTokenized as u32,
             Error::InsufficientVotingPower as u32,
             Error::AlreadyVoted as u32,
             Error::ProposalNotFound as u32,
@@ -233,6 +276,7 @@ mod tests {
             Error::DetokenizationNotApproved as u32,
             Error::DetokenizationAlreadyProposed as u32,
             Error::InvalidValuation as u32,
+            Error::DetokenizationCooldownActive as u32,
             Error::InvalidAssetName as u32,
             Error::InvalidPurchaseValue as u32,
             Error::InvalidMetadataUri as u32,
@@ -244,6 +288,15 @@ mod tests {
             Error::LeaseAlreadyStarted as u32,
             Error::LeaseNotExpired as u32,
             Error::InvalidTimestamps as u32,
+            Error::PolicyNotFound as u32,
+            Error::ClaimNotFound as u32,
+            Error::InvalidPolicyStatus as u32,
+            Error::InvalidClaimStatus as u32,
+            Error::InvalidPolicyTerms as u32,
+            Error::InvalidClaimAmount as u32,
+            Error::PolicyAlreadyExists as u32,
+            Error::ClaimAlreadyExists as u32,
+            Error::ExpiryReminderNotDue as u32,
         ];
 
         for code in codes {

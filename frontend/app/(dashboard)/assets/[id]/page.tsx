@@ -26,6 +26,9 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/assets/status-badge";
 import { ConditionBadge } from "@/components/assets/condition-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EditAssetModal } from "@/components/assets/edit-asset-modal";
+import { InlineEdit } from "@/components/assets/inline-edit";
+import { PhotoGallery } from "@/components/assets/photo-gallery";
 import {
   useAsset,
   useAssetHistory,
@@ -34,11 +37,9 @@ import {
   useAssetNotes,
   useDeleteAsset,
   useUploadDocument,
-  useDeleteDocument,
   useCreateMaintenanceRecord,
   useUpdateMaintenanceStatus,
   useCreateNote,
-  useDeleteNote,
 } from "@/lib/query/hooks/useAsset";
 import type { MaintenanceType } from "@/lib/query/types/asset";
 
@@ -71,13 +72,13 @@ function DetailRow({
 
 // ── ActionBadge ──────────────────────────────────────────────────────────────
 const actionColors: Record<string, string> = {
-  CREATED: "bg-green-100 text-green-700",
-  UPDATED: "bg-blue-100 text-blue-700",
-  STATUS_CHANGED: "bg-yellow-100 text-yellow-700",
-  TRANSFERRED: "bg-purple-100 text-purple-700",
-  MAINTENANCE: "bg-orange-100 text-orange-700",
-  NOTE_ADDED: "bg-gray-100 text-gray-600",
-  DOCUMENT_UPLOADED: "bg-teal-100 text-teal-700",
+  CREATED: "bg-green-100 text-green-800",
+  UPDATED: "bg-blue-100 text-blue-800",
+  STATUS_CHANGED: "bg-yellow-100 text-yellow-900",
+  TRANSFERRED: "bg-purple-100 text-purple-800",
+  MAINTENANCE: "bg-orange-100 text-orange-900",
+  NOTE_ADDED: "bg-gray-100 text-gray-700",
+  DOCUMENT_UPLOADED: "bg-teal-100 text-teal-800",
 };
 
 function ActionBadge({ action }: { action: string }) {
@@ -91,10 +92,10 @@ function ActionBadge({ action }: { action: string }) {
 
 // ── MaintenanceStatusBadge ───────────────────────────────────────────────────
 const maintenanceStatusColors: Record<string, string> = {
-  SCHEDULED: "bg-blue-100 text-blue-700",
-  IN_PROGRESS: "bg-yellow-100 text-yellow-700",
-  COMPLETED: "bg-green-100 text-green-700",
-  CANCELLED: "bg-gray-100 text-gray-500",
+  SCHEDULED: "bg-blue-100 text-blue-800",
+  IN_PROGRESS: "bg-yellow-100 text-yellow-900",
+  COMPLETED: "bg-green-100 text-green-800",
+  CANCELLED: "bg-gray-100 text-gray-700",
 };
 
 function MaintenanceStatusBadge({ status }: { status: string }) {
@@ -259,12 +260,11 @@ export default function AssetDetailPage() {
 
   // Confirm dialogs
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<string | null>(null);
-  const [confirmDeleteNote, setConfirmDeleteNote] = useState<string | null>(null);
 
   // Modals
   const [showScheduleMaintenance, setShowScheduleMaintenance] = useState(false);
   const [showUploadDoc, setShowUploadDoc] = useState(false);
+  const [showEditAsset, setShowEditAsset] = useState(false);
 
   // Note form
   const [noteContent, setNoteContent] = useState("");
@@ -280,8 +280,6 @@ export default function AssetDetailPage() {
   const { mutate: deleteAsset, isPending: deletingAsset } = useDeleteAsset(id, {
     onSuccess: () => router.push("/assets"),
   });
-  const { mutate: deleteDoc, isPending: deletingDoc } = useDeleteDocument(id);
-  const { mutate: deleteNote, isPending: deletingNote } = useDeleteNote(id);
   const { mutate: markComplete, isPending: markingComplete } = useUpdateMaintenanceStatus(id);
   const { mutate: addNote, isPending: addingNote } = useCreateNote(id, {
     onSuccess: () => setNoteContent(""),
@@ -380,7 +378,12 @@ export default function AssetDetailPage() {
             )}
             <div className="flex items-center gap-2 mt-3">
               <StatusBadge status={asset.status} />
-              <ConditionBadge condition={asset.condition} />
+              <InlineEdit
+                value={asset.condition}
+                label="Condition"
+                onSave={async (val) => { /* TODO: call API */ }}
+                display={<ConditionBadge condition={asset.condition} />}
+              />
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap print:hidden">
@@ -390,7 +393,7 @@ export default function AssetDetailPage() {
             <Button size="sm" variant="outline">
               <RefreshCw size={14} className="mr-1.5" /> Update Status
             </Button>
-            <Button size="sm" variant="outline">
+            <Button size="sm" variant="outline" onClick={() => setShowEditAsset(true)}>
               <Pencil size={14} className="mr-1.5" /> Edit
             </Button>
             <Button
@@ -432,7 +435,7 @@ export default function AssetDetailPage() {
 
       {/* ── Overview ── */}
       {tab === "overview" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="bg-white rounded-xl border border-gray-200 p-5">
             <h2 className="text-sm font-semibold text-gray-900 mb-4">Asset Details</h2>
             <dl className="space-y-3">
@@ -465,9 +468,17 @@ export default function AssetDetailPage() {
               <DetailRow
                 label="Current Value"
                 value={
-                  asset.currentValue != null
-                    ? `$${Number(asset.currentValue).toLocaleString()}`
-                    : undefined
+                  <InlineEdit
+                    value={asset.currentValue}
+                    label="Current Value"
+                    type="number"
+                    onSave={async (val) => { /* TODO: call API */ }}
+                    display={
+                      asset.currentValue != null
+                        ? `$${Number(asset.currentValue).toLocaleString()}`
+                        : "—"
+                    }
+                  />
                 }
               />
               <DetailRow
@@ -495,6 +506,16 @@ export default function AssetDetailPage() {
                 value={format(new Date(asset.updatedAt), "MMM d, yyyy")}
               />
             </dl>
+          </div>
+
+          {/* Photos */}
+          <div className="bg-white rounded-xl border border-gray-200 p-5">
+            <PhotoGallery
+              images={asset.imageUrls ?? []}
+              onUpload={async (file) => { /* TODO: call API */ }}
+              onDelete={async (idx) => { /* TODO: call API */ }}
+              onSetPrimary={(idx) => { /* TODO: reorder imageUrls */ }}
+            />
           </div>
 
           {/* QR Code - visible in print */}
@@ -652,14 +673,6 @@ export default function AssetDetailPage() {
                       {format(new Date(doc.createdAt), "MMM d, yyyy")}
                     </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="!text-red-500"
-                    onClick={() => setConfirmDeleteDoc(doc.id)}
-                  >
-                    <Trash2 size={14} />
-                  </Button>
                 </div>
               ))}
             </div>
@@ -710,14 +723,6 @@ export default function AssetDetailPage() {
                       <p className="text-sm text-gray-800 whitespace-pre-wrap flex-1">
                         {note.content}
                       </p>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="!text-red-500 shrink-0"
-                        onClick={() => setConfirmDeleteNote(note.id)}
-                      >
-                        <Trash2 size={14} />
-                      </Button>
                     </div>
                     <p className="text-xs text-gray-400 mt-1.5">
                       {note.createdBy.name} ·{" "}
@@ -743,33 +748,7 @@ export default function AssetDetailPage() {
         />
       )}
 
-      {confirmDeleteDoc && (
-        <ConfirmDialog
-          title="Delete Document"
-          message="Are you sure you want to delete this document?"
-          confirmLabel="Delete"
-          loading={deletingDoc}
-          onConfirm={() => {
-            deleteDoc(confirmDeleteDoc);
-            setConfirmDeleteDoc(null);
-          }}
-          onCancel={() => setConfirmDeleteDoc(null)}
-        />
-      )}
-
-      {confirmDeleteNote && (
-        <ConfirmDialog
-          title="Delete Note"
-          message="Are you sure you want to delete this note?"
-          confirmLabel="Delete"
-          loading={deletingNote}
-          onConfirm={() => {
-            deleteNote(confirmDeleteNote);
-            setConfirmDeleteNote(null);
-          }}
-          onCancel={() => setConfirmDeleteNote(null)}
-        />
-      )}
+      {/* Deleting notes and documents is not offered: the backend has no DELETE routes for them yet. */}
 
       {/* ── Modals ── */}
       {showScheduleMaintenance && (
@@ -781,6 +760,10 @@ export default function AssetDetailPage() {
 
       {showUploadDoc && (
         <UploadDocumentModal assetId={id} onClose={() => setShowUploadDoc(false)} />
+      )}
+
+      {showEditAsset && asset && (
+        <EditAssetModal asset={asset} isOpen={showEditAsset} onClose={() => setShowEditAsset(false)} />
       )}
     </div>
   );

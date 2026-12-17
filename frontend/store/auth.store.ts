@@ -1,20 +1,18 @@
 import { create } from 'zustand';
 import { authApi, AuthUser, LoginPayload, RegisterPayload } from '@/lib/auth-api';
+import { clearTokens, persistTokens } from '@/lib/auth-tokens';
 
-// Cookie helpers for middleware access (middleware runs on Edge, can't read localStorage)
-function setAuthCookie(token: string) {
-  document.cookie = `accessToken=${token}; path=/; max-age=${15 * 60}; SameSite=Lax`;
-}
-
-function clearAuthCookie() {
-  document.cookie = 'accessToken=; path=/; max-age=0';
-}
+/**
+ * Token handling: the backend returns `accessToken`/`refreshToken` in the JSON
+ * body and sets no cookies. The client therefore stores both tokens in
+ * localStorage (read by the axios request interceptor) and writes the
+ * `accessToken` cookie that `middleware.ts` checks. See `lib/auth-tokens.ts`.
+ */
 
 interface AuthState {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-
   login: (payload: LoginPayload) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
@@ -26,60 +24,49 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   isLoading: false,
   isAuthenticated: false,
-
   setUser: (user) => set({ user, isAuthenticated: !!user }),
 
   login: async (payload) => {
     set({ isLoading: true });
     try {
       const data = await authApi.login(payload);
-      localStorage.setItem('accessToken', data.accessToken);
-      localStorage.setItem('refreshToken', data.refreshToken);
-      setAuthCookie(data.accessToken);
+      persistTokens(data);
       set({ user: data.user, isAuthenticated: true });
-    } finally {
-      set({ isLoading: false });
-    }
+    } finally { set({ isLoading: false }); }
   },
 
   register: async (payload) => {
     set({ isLoading: true });
     try {
       const data = await authApi.register(payload);
-      localStorage.setItem('accessToken', data.accessToken);
-      localStorage.setItem('refreshToken', data.refreshToken);
-      setAuthCookie(data.accessToken);
+      persistTokens(data);
       set({ user: data.user, isAuthenticated: true });
-    } finally {
-      set({ isLoading: false });
-    }
+    } finally { set({ isLoading: false }); }
   },
 
   logout: async () => {
-    try {
-      await authApi.logout();
-    } finally {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      clearAuthCookie();
+    try { await authApi.logout(); }
+    finally {
+      clearTokens();
       set({ user: null, isAuthenticated: false });
     }
   },
 
   loadUser: async () => {
-    const token = localStorage.getItem('accessToken');
-    if (!token) return;
+    // Without a token GET /auth/me can only answer 401, so don't ask: the
+    // failure used to bounce signed-out visitors around /login in a loop.
+    if (typeof window !== 'undefined' && !localStorage.getItem('accessToken')) {
+      set({ user: null, isAuthenticated: false, isLoading: false });
+      return;
+    }
     set({ isLoading: true });
     try {
       const user = await authApi.me();
       set({ user, isAuthenticated: true });
     } catch {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      clearAuthCookie();
+      clearTokens();
       set({ user: null, isAuthenticated: false });
-    } finally {
-      set({ isLoading: false });
     }
+    finally { set({ isLoading: false }); }
   },
 }));

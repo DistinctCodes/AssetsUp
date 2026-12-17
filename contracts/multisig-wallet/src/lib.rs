@@ -13,8 +13,10 @@
 //! - The threshold is always `>= 1` and `<= owners.len()`.
 //! - A wallet always has at least two owners.
 //! - A transaction executes at most once.
-//! - A frozen wallet rejects every mutating operation except
-//!   [`MultisigWallet::emergency_unfreeze`].
+//! - A frozen wallet rejects transactions; governance proposals, including the
+//!   one that unfreezes it, still work.
+//! - Freezing needs a majority of owners; unfreezing and changing the daily
+//!   limit need a threshold-approved proposal.
 //! - One owner cannot confirm the same transaction twice.
 //!
 //! ## Not to be confused with `multisig-transfer`
@@ -27,7 +29,7 @@
 //! See [`README.md`](https://github.com/DistinctCodes/AssetsUp/blob/main/contracts/multisig-wallet/README.md)
 //! for the full entrypoint, storage, event, and error tables.
 
-use soroban_sdk::{contract, contractimpl, Address, Env, Symbol, Val, Vec};
+use soroban_sdk::{contract, contractimpl, Address, Env, Symbol, TryFromVal, Val, Vec};
 
 mod errors;
 #[cfg(test)]
@@ -65,8 +67,11 @@ impl MultisigWallet {
             return Err(Error::InsufficientOwners);
         }
 
-        if threshold == 0 || threshold > owners.len() {
+        if threshold == 0 {
             return Err(Error::InvalidThreshold);
+        }
+        if threshold > owners.len() {
+            return Err(Error::ThresholdTooHigh);
         }
 
         env.storage().instance().set(&DataKey::Owners, &owners);
@@ -117,12 +122,20 @@ impl MultisigWallet {
         Self::check_owner(&env, &initiator)?;
         Self::check_not_frozen(&env)?;
 
-        let tx_id: u64 = env.storage().instance().get(&DataKey::NextTxId).unwrap();
+        let tx_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextTxId)
+            .ok_or(Error::NotInitialized)?;
         env.storage()
             .instance()
             .set(&DataKey::NextTxId, &(tx_id + 1));
 
-        let threshold: u32 = env.storage().instance().get(&DataKey::Threshold).unwrap();
+        let threshold: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::Threshold)
+            .ok_or(Error::NotInitialized)?;
 
         let tx = Transaction {
             id: tx_id,
@@ -165,11 +178,9 @@ impl MultisigWallet {
             return Err(Error::TransactionAlreadyExecuted);
         }
 
+        // No write here: an `Err` return would roll it back. `expire_transaction`
+        // records the status.
         if env.ledger().timestamp() > tx.deadline {
-            tx.status = TransactionStatus::Expired;
-            env.storage()
-                .persistent()
-                .set(&DataKey::Transaction(tx_id), &tx);
             return Err(Error::TransactionExpired);
         }
 
@@ -187,7 +198,7 @@ impl MultisigWallet {
             .storage()
             .persistent()
             .get(&DataKey::OwnerProfile(confirmer.clone()))
-            .unwrap();
+            .ok_or(Error::OwnerNotFound)?;
 
         env.storage().persistent().set(&confirm_key, &true);
         tx.confirmations_count += profile.voting_weight;
@@ -235,7 +246,7 @@ impl MultisigWallet {
             .storage()
             .persistent()
             .get(&DataKey::OwnerProfile(revoker.clone()))
-            .unwrap();
+            .ok_or(Error::OwnerNotFound)?;
 
         env.storage().persistent().remove(&confirm_key);
         tx.confirmations_count -= profile.voting_weight;
@@ -266,17 +277,16 @@ impl MultisigWallet {
             return Err(Error::Unauthorized);
         }
 
+        // No write here: an `Err` return would roll it back. `expire_transaction`
+        // records the status.
         if env.ledger().timestamp() > tx.deadline {
-            tx.status = TransactionStatus::Expired;
-            env.storage()
-                .persistent()
-                .set(&DataKey::Transaction(tx_id), &tx);
             return Err(Error::TransactionExpired);
         }
 
-        // Check daily limit if it's a transfer with value
-        if tx.value > 0 {
-            Self::check_daily_limit(&env, tx.value)?;
+        // Count what a recognised token call moves, not only the declared value.
+        let amount = Self::spend_amount(&env, &tx);
+        if amount > 0 {
+            Self::check_daily_limit(&env, amount)?;
         }
 
         // Mark as executed first to prevent re-entrancy issues if any
@@ -292,6 +302,29 @@ impl MultisigWallet {
 
         events::transaction_executed(&env, tx_id, &tx.initiator);
 
+        Ok(())
+    }
+
+    /// Records a pending transaction past its deadline as `Expired`. Anyone may
+    /// call it: the outcome depends only on stored state and the ledger clock.
+    pub fn expire_transaction(env: Env, tx_id: u64) -> Result<(), Error> {
+        let mut tx: Transaction = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Transaction(tx_id))
+            .ok_or(Error::TransactionNotFound)?;
+
+        if tx.status != TransactionStatus::Pending {
+            return Err(Error::TransactionAlreadyExecuted);
+        }
+        if env.ledger().timestamp() <= tx.deadline {
+            return Err(Error::TransactionNotExpired);
+        }
+
+        tx.status = TransactionStatus::Expired;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Transaction(tx_id), &tx);
         Ok(())
     }
 
@@ -334,7 +367,11 @@ impl MultisigWallet {
         proposer.require_auth();
         Self::check_owner(&env, &proposer)?;
 
-        let owners: Vec<Address> = env.storage().instance().get(&DataKey::Owners).unwrap();
+        let owners: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Owners)
+            .ok_or(Error::NotInitialized)?;
         if owners.contains(&new_owner) {
             return Err(Error::OwnerAlreadyExists);
         }
@@ -357,12 +394,20 @@ impl MultisigWallet {
         proposer.require_auth();
         Self::check_owner(&env, &proposer)?;
 
-        let owners: Vec<Address> = env.storage().instance().get(&DataKey::Owners).unwrap();
+        let owners: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Owners)
+            .ok_or(Error::NotInitialized)?;
         if !owners.contains(&owner_to_remove) {
             return Err(Error::OwnerNotFound);
         }
 
-        let threshold: u32 = env.storage().instance().get(&DataKey::Threshold).unwrap();
+        let threshold: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::Threshold)
+            .ok_or(Error::NotInitialized)?;
         if owners.len() <= 2 || owners.len() <= threshold {
             return Err(Error::InsufficientOwners);
         }
@@ -385,7 +430,11 @@ impl MultisigWallet {
         proposer.require_auth();
         Self::check_owner(&env, &proposer)?;
 
-        let owners: Vec<Address> = env.storage().instance().get(&DataKey::Owners).unwrap();
+        let owners: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Owners)
+            .ok_or(Error::NotInitialized)?;
         if new_threshold == 0 || new_threshold > owners.len() {
             return Err(Error::InvalidThreshold);
         }
@@ -432,7 +481,11 @@ impl MultisigWallet {
             proposal.confirmations_received,
         );
 
-        let threshold: u32 = env.storage().instance().get(&DataKey::Threshold).unwrap();
+        let threshold: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::Threshold)
+            .ok_or(Error::NotInitialized)?;
         if proposal.confirmations_received >= threshold {
             Self::execute_proposal(env, proposal_id)?;
         }
@@ -451,16 +504,35 @@ impl MultisigWallet {
             return Err(Error::InvalidProposal);
         }
 
-        let threshold: u32 = env.storage().instance().get(&DataKey::Threshold).unwrap();
+        let threshold: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::Threshold)
+            .ok_or(Error::NotInitialized)?;
         if proposal.confirmations_received < threshold {
             return Err(Error::Unauthorized);
         }
 
         match proposal.proposal_type {
             ProposalType::AddOwner => {
-                let new_owner = proposal.target_address.clone().unwrap();
-                let mut owners: Vec<Address> =
-                    env.storage().instance().get(&DataKey::Owners).unwrap();
+                let new_owner = proposal
+                    .target_address
+                    .clone()
+                    .ok_or(Error::InvalidProposal)?;
+                let mut owners: Vec<Address> = env
+                    .storage()
+                    .instance()
+                    .get(&DataKey::Owners)
+                    .ok_or(Error::NotInitialized)?;
+                // Another proposal may have added this address since this one
+                // was raised. Return `Ok` so the cancellation is kept.
+                if owners.contains(&new_owner) {
+                    proposal.status = ProposalStatus::Cancelled;
+                    env.storage()
+                        .persistent()
+                        .set(&DataKey::Proposal(proposal_id), &proposal);
+                    return Ok(());
+                }
                 owners.push_back(new_owner.clone());
                 env.storage().instance().set(&DataKey::Owners, &owners);
 
@@ -481,9 +553,15 @@ impl MultisigWallet {
                 events::owner_added(&env, &new_owner, &proposal.proposer);
             }
             ProposalType::RemoveOwner => {
-                let owner_to_remove = proposal.target_address.clone().unwrap();
-                let mut owners: Vec<Address> =
-                    env.storage().instance().get(&DataKey::Owners).unwrap();
+                let owner_to_remove = proposal
+                    .target_address
+                    .clone()
+                    .ok_or(Error::InvalidProposal)?;
+                let mut owners: Vec<Address> = env
+                    .storage()
+                    .instance()
+                    .get(&DataKey::Owners)
+                    .ok_or(Error::NotInitialized)?;
                 if let Some(i) = owners.iter().position(|x| x == owner_to_remove) {
                     owners.remove(i as u32);
                 }
@@ -495,13 +573,26 @@ impl MultisigWallet {
                 events::owner_removed(&env, &owner_to_remove, &proposal.proposer);
             }
             ProposalType::ChangeThreshold => {
-                let new_threshold = proposal.new_threshold.unwrap();
-                let old_threshold: u32 = env.storage().instance().get(&DataKey::Threshold).unwrap();
+                let new_threshold = proposal.new_threshold.ok_or(Error::InvalidProposal)?;
+                let old_threshold: u32 = env
+                    .storage()
+                    .instance()
+                    .get(&DataKey::Threshold)
+                    .ok_or(Error::NotInitialized)?;
                 env.storage()
                     .instance()
                     .set(&DataKey::Threshold, &new_threshold);
 
                 events::threshold_changed(&env, old_threshold, new_threshold);
+            }
+            ProposalType::Unfreeze => {
+                env.storage().instance().set(&DataKey::Frozen, &false);
+                env.storage().instance().remove(&DataKey::FreezeVotes);
+                events::wallet_unfrozen(&env, &proposal.proposer);
+            }
+            ProposalType::ChangeDailyLimit(limit) => {
+                env.storage().instance().set(&DataKey::DailyLimit, &limit);
+                events::daily_limit_changed(&env, &proposal.proposer, limit);
             }
         }
 
@@ -513,50 +604,67 @@ impl MultisigWallet {
         Ok(())
     }
 
-    /// Emergency functions
+    /// Proposes lifting a freeze. Executed by `confirm_proposal` once the
+    /// threshold is reached; there is no single-owner unfreeze.
+    pub fn propose_unfreeze(env: Env, proposer: Address) -> Result<u64, Error> {
+        proposer.require_auth();
+        Self::check_owner(&env, &proposer)?;
+        Self::create_proposal(&env, proposer, ProposalType::Unfreeze, None, None)
+    }
+
+    /// Proposes a new daily limit (`0` means unlimited).
+    pub fn propose_daily_limit(env: Env, proposer: Address, limit: u128) -> Result<u64, Error> {
+        proposer.require_auth();
+        Self::check_owner(&env, &proposer)?;
+        Self::create_proposal(
+            &env,
+            proposer,
+            ProposalType::ChangeDailyLimit(limit),
+            None,
+            None,
+        )
+    }
+
+    /// Casts a freeze vote. The wallet freezes once more than half of the
+    /// owners have voted within [`FREEZE_VOTE_WINDOW_SECS`] of the first vote.
     pub fn emergency_freeze(env: Env, caller: Address) -> Result<(), Error> {
         caller.require_auth();
         Self::check_owner(&env, &caller)?;
+        Self::check_not_frozen(&env)?;
 
-        // Majority required for emergency freeze
-        // For simplicity, let's say it just needs the threshold or a separate majority
-        // The requirements say "requires majority"
+        let now = env.ledger().timestamp();
+        let (mut opened_at, mut votes): (u64, Vec<Address>) = env
+            .storage()
+            .instance()
+            .get(&DataKey::FreezeVotes)
+            .unwrap_or((now, Vec::new(&env)));
+        if now > opened_at + FREEZE_VOTE_WINDOW_SECS {
+            opened_at = now;
+            votes = Vec::new(&env);
+        }
+        if votes.contains(&caller) {
+            return Err(Error::AlreadyConfirmed);
+        }
+        votes.push_back(caller.clone());
 
-        // This probably needs a proposal too, or just a direct call if we have enough auth?
-        // Actually, require_auth() only checks the caller.
-        // A true multisig freeze should probably be a transaction type.
-        // But the user listed it as a core function.
+        let owners = Self::get_owners(env.clone());
+        // Votes from owners removed since they voted do not count.
+        let mut current = 0u32;
+        for voter in votes.iter() {
+            if owners.contains(&voter) {
+                current += 1;
+            }
+        }
 
-        // If we want it to be "requires majority" without a full proposal, we might need a way to track freeze votes.
-        // Let's use a simpler approach: any owner can trigger it, but maybe it should be a proposal?
-        // User says: "Majority owners: Can execute emergency freeze"
-
-        // I'll stick to a transaction type for this or a proposal.
-        // For now, let's just set it.
-        env.storage().instance().set(&DataKey::Frozen, &true);
-
-        events::wallet_frozen(&env, &caller);
-        Ok(())
-    }
-
-    pub fn emergency_unfreeze(env: Env, caller: Address) -> Result<(), Error> {
-        caller.require_auth();
-        Self::check_owner(&env, &caller)?;
-
-        env.storage().instance().set(&DataKey::Frozen, &false);
-
-        events::wallet_unfrozen(&env, &caller);
-        Ok(())
-    }
-
-    pub fn set_daily_limit(env: Env, caller: Address, limit: u128) -> Result<(), Error> {
-        caller.require_auth();
-        Self::check_owner(&env, &caller)?;
-
-        // Should probably be a proposal too.
-        env.storage().instance().set(&DataKey::DailyLimit, &limit);
-
-        events::daily_limit_changed(&env, &caller, limit);
+        if current > owners.len() / 2 {
+            env.storage().instance().set(&DataKey::Frozen, &true);
+            env.storage().instance().remove(&DataKey::FreezeVotes);
+            events::wallet_frozen(&env, &caller);
+        } else {
+            env.storage()
+                .instance()
+                .set(&DataKey::FreezeVotes, &(opened_at, votes));
+        }
         Ok(())
     }
 
@@ -630,6 +738,31 @@ impl MultisigWallet {
         Ok(())
     }
 
+    /// The amount to charge against the daily limit: the larger of the declared
+    /// `value` and the amount argument of a standard token call. Other call
+    /// shapes are only limited by the declared value.
+    fn spend_amount(env: &Env, tx: &Transaction) -> u128 {
+        let is = |name: &str| tx.function_name == Symbol::new(env, name);
+        let index = if is("transfer") || is("approve") || is("burn_from") {
+            2
+        } else if is("transfer_from") {
+            3
+        } else if is("burn") {
+            1
+        } else {
+            return tx.value;
+        };
+
+        match tx
+            .parameters
+            .get(index)
+            .and_then(|raw| i128::try_from_val(env, &raw).ok())
+        {
+            Some(amount) if amount > 0 => tx.value.max(amount as u128),
+            _ => tx.value,
+        }
+    }
+
     fn check_daily_limit(env: &Env, amount: u128) -> Result<(), Error> {
         let limit: u128 = env
             .storage()
@@ -647,14 +780,15 @@ impl MultisigWallet {
             .get(&DataKey::DailySpent(day))
             .unwrap_or(0);
 
-        if spent + amount > limit {
-            events::daily_limit_reached(env, limit, spent + amount);
+        let total = spent.saturating_add(amount);
+        if total > limit {
+            events::daily_limit_reached(env, limit, total);
             return Err(Error::DailyLimitExceeded);
         }
 
         env.storage()
             .persistent()
-            .set(&DataKey::DailySpent(day), &(spent + amount));
+            .set(&DataKey::DailySpent(day), &total);
         Ok(())
     }
 
@@ -669,7 +803,7 @@ impl MultisigWallet {
             .storage()
             .instance()
             .get(&DataKey::NextProposalId)
-            .unwrap();
+            .ok_or(Error::NotInitialized)?;
         env.storage()
             .instance()
             .set(&DataKey::NextProposalId, &(id + 1));

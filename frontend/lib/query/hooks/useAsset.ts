@@ -6,6 +6,7 @@ import {
   UseMutationOptions,
 } from '@tanstack/react-query';
 import { assetApiClient } from '@/lib/api/assets';
+import type { CreateAssetInput } from '@/lib/api/assets';
 import { queryKeys } from '../keys';
 import {
   Asset,
@@ -90,7 +91,7 @@ export function useDepartments(
 ) {
   return useQuery<Department[], ApiError>({
     queryKey: queryKeys.departments.list(),
-    queryFn: () => assetApiClient.getDepartments(),
+    queryFn: () => assetApiClient.getDepartmentOptions(),
     ...options,
   });
 }
@@ -138,6 +139,22 @@ export function useTransferAsset(
   });
 }
 
+export function useUpdateAsset(
+  id: string,
+  options?: UseMutationOptions<Asset, ApiError, Partial<CreateAssetInput>>
+) {
+  const queryClient = useQueryClient();
+
+  return useMutation<Asset, ApiError, Partial<CreateAssetInput>>({
+    mutationFn: (data) => assetApiClient.updateAsset(id, data),
+    onSuccess: (updatedAsset) => {
+      queryClient.setQueryData(queryKeys.assets.detail(id), updatedAsset);
+      queryClient.invalidateQueries({ queryKey: queryKeys.assets.all });
+    },
+    ...options,
+  });
+}
+
 export function useDeleteAsset(
   id: string,
   options?: UseMutationOptions<void, ApiError, void>
@@ -161,22 +178,6 @@ export function useUploadDocument(
 
   return useMutation<AssetDocument, ApiError, { file: File; name?: string }>({
     mutationFn: ({ file, name }) => assetApiClient.uploadDocument(assetId, file, name),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.assets.documents(assetId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.assets.history(assetId) });
-    },
-    ...options,
-  });
-}
-
-export function useDeleteDocument(
-  assetId: string,
-  options?: UseMutationOptions<void, ApiError, string>
-) {
-  const queryClient = useQueryClient();
-
-  return useMutation<void, ApiError, string>({
-    mutationFn: (documentId) => assetApiClient.deleteDocument(assetId, documentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.assets.documents(assetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.assets.history(assetId) });
@@ -212,21 +213,6 @@ export function useCreateNote(
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.assets.notes(assetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.assets.history(assetId) });
-    },
-    ...options,
-  });
-}
-
-export function useDeleteNote(
-  assetId: string,
-  options?: UseMutationOptions<void, ApiError, string>
-) {
-  const queryClient = useQueryClient();
-
-  return useMutation<void, ApiError, string>({
-    mutationFn: (noteId) => assetApiClient.deleteNote(assetId, noteId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.assets.notes(assetId) });
     },
     ...options,
   });
