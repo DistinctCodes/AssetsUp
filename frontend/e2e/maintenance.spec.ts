@@ -56,8 +56,11 @@ test.describe('Maintenance Flow', () => {
     // Fill out maintenance form - use the correct selectors from the modal
     const maintenanceTitle = `Test maintenance for ${assetName}`;
     await page.fill('#mnt-title', maintenanceTitle);
-    // Select the asset we just created
-    await page.selectOption('select', assetName, { force: true });
+    // Select the asset we just created through the server-searched picker
+    const assetPicker = page.getByRole('combobox', { name: 'Asset' });
+    await assetPicker.click();
+    await assetPicker.fill(assetName);
+    await page.getByRole('option', { name: assetName }).click();
     await page.selectOption('#type', 'PREVENTIVE');
     const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
     await page.fill('#mnt-date', tomorrow);
