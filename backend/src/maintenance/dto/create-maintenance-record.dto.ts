@@ -6,6 +6,7 @@ import {
   IsString,
 } from 'class-validator';
 import { MaintenanceType } from '../entities/maintenance-record.entity';
+import type { RecurrenceRule } from '../recurrence';
 
 export class CreateMaintenanceRecordDto {
   @IsOptional()
@@ -42,4 +43,7 @@ export class CreateMaintenanceRecordDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  recurrence?: RecurrenceRule;
 }
