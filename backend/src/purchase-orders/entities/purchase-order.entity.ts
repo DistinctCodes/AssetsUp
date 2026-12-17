@@ -11,6 +11,7 @@ export enum POStatus {
   DRAFT = 'DRAFT',
   SUBMITTED = 'SUBMITTED',
   APPROVED = 'APPROVED',
+  PARTIALLY_RECEIVED = 'PARTIALLY_RECEIVED',
   RECEIVED = 'RECEIVED',
   CANCELLED = 'CANCELLED',
 }
@@ -30,10 +31,22 @@ export class PurchaseOrderLineItem {
   quantity: number;
 
   @Column({ type: 'integer', default: 0 })
+  receivedQuantity: number;
+
+  @Column({ type: 'integer', default: 0 })
   unitCost: number;
 
   @Column({ nullable: true })
   category?: string;
+
+  @Column({ type: 'varchar', default: 'ASSET' })
+  kind: 'ASSET' | 'CONSUMABLE';
+
+  @Column({ type: 'varchar', nullable: true })
+  assetCategoryId?: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  inventoryItemId?: string | null;
 
   @CreateDateColumn()
   createdAt: Date;
@@ -65,9 +78,17 @@ export class PurchaseOrder {
   @Column({ nullable: true })
   createdByUserId?: string;
 
-  @OneToMany(() => PurchaseOrderLineItem, (item) => item.purchaseOrderId, {
-    cascade: true,
-  })
+  @Column({ type: 'varchar', nullable: true })
+  approvedByUserId?: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  approvedAt?: Date | null;
+
+  @OneToMany(
+    () => PurchaseOrderLineItem,
+    (item) => item.purchaseOrderId,
+    { cascade: true },
+  )
   lineItems?: PurchaseOrderLineItem[];
 
   @CreateDateColumn()

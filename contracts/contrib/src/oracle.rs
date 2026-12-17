@@ -60,6 +60,11 @@ pub fn remove_oracle(env: Env, caller: Address, oracle: Address) {
 
 pub fn update_valuation(env: Env, source: Address, asset_id: u64, value: i128, currency: String) {
     source.require_auth();
+    crate::pause::require_subsystem_not_paused(&env, crate::pause::Subsystem::Oracle);
+
+    if value <= 0 {
+        crate::handle_error(&env, crate::Error::InvalidInput);
+    }
 
     if !env
         .storage()
@@ -109,6 +114,18 @@ pub fn get_latest_valuation(env: Env, asset_id: u64) -> ValuationEntry {
         .unwrap_or_else(|| crate::handle_error(&env, crate::Error::NotFound))
 }
 
+/// Returns the most recent valuation for `asset_id`, or traps with `NotFound`
+/// if the entry is older than `max_age_secs` seconds at the current ledger
+/// time. Use this in any calculation that depends on a fresh price feed.
+pub fn get_latest_valuation_fresh(env: Env, asset_id: u64, max_age_secs: u64) -> ValuationEntry {
+    let entry = get_latest_valuation(env.clone(), asset_id);
+    let now = env.ledger().timestamp();
+    if is_stale(&entry, now, max_age_secs) {
+        crate::handle_error(&env, crate::Error::NotFound);
+    }
+    entry
+}
+
 pub fn get_valuation_history(env: Env, asset_id: u64) -> Vec<ValuationEntry> {
     env.storage()
         .persistent()
@@ -120,7 +137,6 @@ pub fn get_valuation_history(env: Env, asset_id: u64) -> Vec<ValuationEntry> {
 ///
 /// Callers that feed a valuation into a calculation should reject stale
 /// entries instead of using whatever was reported last.
-#[allow(dead_code)]
 pub fn is_stale(entry: &ValuationEntry, now: u64, max_age: u64) -> bool {
     now.saturating_sub(entry.timestamp) > max_age
 }

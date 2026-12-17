@@ -17,8 +17,11 @@ import {
 import { PurchaseOrdersService } from './purchase-orders.service';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
+import { ReceivePurchaseOrderDto } from './dto/receive-purchase-order.dto';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 
 @ApiTags('purchase-orders')
 @ApiBearerAuth('JWT-auth')
@@ -40,8 +43,11 @@ export class PurchaseOrdersController {
   @Post()
   @ApiOperation({ summary: 'Create a purchase order' })
   @ApiResponse({ status: 201, description: 'Purchase order created' })
-  create(@Body() dto: CreatePurchaseOrderDto) {
-    return this.poService.create(dto);
+  create(@Body() dto: CreatePurchaseOrderDto, @GetUser('id') userId?: string) {
+    return this.poService.create({
+      ...dto,
+      createdByUserId: userId,
+    });
   }
 
   @Get(':id')
@@ -67,17 +73,28 @@ export class PurchaseOrdersController {
   }
 
   @Post(':id/approve')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Approve a submitted purchase order' })
   @ApiResponse({ status: 200, description: 'Purchase order approved' })
-  approve(@Param('id') id: string, @GetUser('id') approverId: string) {
-    return this.poService.approve(id, approverId);
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  approve(
+    @Param('id') id: string,
+    @GetUser('id') approverId: string,
+    @GetUser('role') approverRole: string,
+  ) {
+    return this.poService.approve(id, approverId, approverRole);
   }
 
   @Post(':id/receive')
   @ApiOperation({ summary: 'Receive purchase order line items' })
   @ApiResponse({ status: 200, description: 'Purchase order received' })
-  receive(@Param('id') id: string) {
-    return this.poService.receive(id);
+  receive(
+    @Param('id') id: string,
+    @Body() dto?: ReceivePurchaseOrderDto,
+    @GetUser('id') receiverId?: string,
+  ) {
+    return this.poService.receive(id, dto, receiverId);
   }
 
   @Post(':id/cancel')

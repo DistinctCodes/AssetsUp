@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -37,10 +40,7 @@ import { TransferAssetDto } from './dto/transfer-asset.dto';
 
 /** A domain event to publish once the transaction that produced it has committed. */
 interface PendingEvent {
-  name:
-    | 'asset.created'
-    | 'asset.status_changed'
-    | 'asset.transferred';
+  name: 'asset.created' | 'asset.status_changed' | 'asset.transferred';
   payload: Record<string, unknown>;
 }
 
@@ -90,7 +90,14 @@ export class AssetsService {
     private readonly history: AssetHistoryService,
     private readonly dataSource: DataSource,
     private readonly eventEmitter: EventEmitter2,
+    @Optional()
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager?: Cache,
   ) {}
+
+  private async invalidateReportsCache(): Promise<void> {
+    await this.cacheManager?.del('reports:summary');
+  }
 
   async findAll(query?: {
     search?: string;
@@ -168,6 +175,7 @@ export class AssetsService {
       assetTag,
     });
     const saved = await this.assetRepo.save(asset);
+    await this.invalidateReportsCache();
     // Domain event: webhook subscriptions (and any other listener) learn that
     // an asset now exists. Emitted after the row is durably saved.
     this.eventEmitter.emit('asset.created', {
@@ -192,12 +200,16 @@ export class AssetsService {
     if (purchasePrice !== undefined) changes.purchaseCost ??= purchasePrice;
     for (const field of PROTECTED_ASSET_FIELDS) delete changes[field];
     Object.assign(asset, changes);
-    return this.assetRepo.save(asset);
+    const saved = await this.assetRepo.save(asset);
+    await this.invalidateReportsCache();
+    return saved;
   }
 
   async delete(id: string) {
     const asset = await this.findById(id);
-    return this.assetRepo.softRemove(asset);
+    const removed = await this.assetRepo.softRemove(asset);
+    await this.invalidateReportsCache();
+    return removed;
   }
 
   /** Load an asset with the relations the frontend detail cache expects. */
@@ -224,9 +236,7 @@ export class AssetsService {
       );
     // A public tag is checked first: a mistyped one is rejected with a clear
     // message instead of falling through to a lookup that can only say "not found".
-    const publicTag = isUuid
-      ? ({ ok: false, reason: 'format' } as const)
-      : parsePublicTag(assetId);
+    const publicTag = isUuid ? ({ ok: false, reason: 'format' } as const) : parsePublicTag(assetId);
     if (!publicTag.ok && publicTag.reason === 'checksum') {
       throw new BadRequestException(
         'The public asset tag is mistyped (checksum mismatch). Check the label and try again.',
@@ -248,31 +258,21 @@ export class AssetsService {
    * Gives the asset an optional public tag (idempotent: an asset keeps the tag it already has).
    * Returns the canonical and the display form.
    */
-  async assignPublicTag(
-    id: string,
-  ): Promise<{ publicTag: string; display: string }> {
+  async assignPublicTag(id: string): Promise<{ publicTag: string; display: string }> {
     const asset = await this.assetRepo.findOne({ where: { id } });
     if (!asset) throw new NotFoundException('Asset not found');
     if (!asset.publicTag) {
       for (let attempt = 0; attempt < 5; attempt++) {
         const candidate = generatePublicTag();
-        if (
-          !(await this.assetRepo.findOne({ where: { publicTag: candidate } }))
-        ) {
+        if (!(await this.assetRepo.findOne({ where: { publicTag: candidate } }))) {
           asset.publicTag = candidate;
           await this.assetRepo.save(asset);
           break;
         }
       }
-      if (!asset.publicTag)
-        throw new ConflictException(
-          'Could not allocate a public tag; try again.',
-        );
+      if (!asset.publicTag) throw new ConflictException('Could not allocate a public tag; try again.');
     }
-    return {
-      publicTag: asset.publicTag,
-      display: formatPublicTag(asset.publicTag),
-    };
+    return { publicTag: asset.publicTag, display: formatPublicTag(asset.publicTag) };
   }
 
   /**
@@ -281,6 +281,7 @@ export class AssetsService {
    * thrown, because the change it describes has already been applied.
    */
   private async publish(effects: SideEffects) {
+    await this.invalidateReportsCache();
     for (const event of effects.events) {
       this.eventEmitter.emit(event.name, event.payload);
     }

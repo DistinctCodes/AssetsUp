@@ -2,9 +2,10 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import {
   MaintenanceRecord,
   MaintenanceStatus,
@@ -16,6 +17,7 @@ import {
 } from '../assets/asset-lifecycle.service';
 import { CreateMaintenanceRecordDto } from './dto/create-maintenance-record.dto';
 import { UpdateMaintenanceRecordDto } from './dto/update-maintenance-record.dto';
+import { scheduleNextRecurringMaintenance } from './ibinola-maintenance-recurrence.helper';
 
 export interface MaintenanceQuery {
   assetId?: string;
@@ -32,6 +34,8 @@ export class MaintenanceService {
     @InjectRepository(MaintenanceRecord)
     private readonly maintenanceRepo: Repository<MaintenanceRecord>,
     private readonly assetsService: AssetsService,
+    @Optional()
+    private readonly dataSource?: DataSource,
   ) {}
 
   async findAll(query?: MaintenanceQuery) {
@@ -121,6 +125,7 @@ export class MaintenanceService {
     }
 
     const wasInProgress = record.status === MaintenanceStatus.IN_PROGRESS;
+    const wasCompleted = record.status === MaintenanceStatus.COMPLETED;
 
     // Move the asset first: if its lifecycle rules refuse (for example a lost
     // asset), the record is left untouched and the caller sees the 400.
@@ -128,11 +133,56 @@ export class MaintenanceService {
       await this.setAssetStatus(record.assetId, AssetStatus.IN_MAINTENANCE);
     }
 
-    record.status = status;
-    if (status === MaintenanceStatus.COMPLETED && !record.completedDate) {
-      record.completedDate = new Date();
-    }
-    const saved = await this.maintenanceRepo.save(record);
+    const persistCompletion = async (repo: Repository<MaintenanceRecord>) => {
+      record.status = status;
+      if (status === MaintenanceStatus.COMPLETED && !record.completedDate) {
+        record.completedDate = new Date();
+      }
+      const saved = await repo.save(record);
+
+      if (
+        status === MaintenanceStatus.COMPLETED &&
+        !wasCompleted &&
+        record.recurrence
+      ) {
+        const alreadyScheduled = await repo.findOne({
+          where: { parentRecordId: record.id },
+        });
+        if (!alreadyScheduled) {
+          const next = scheduleNextRecurringMaintenance({
+            assetId: record.assetId,
+            title: record.title,
+            description: record.description ?? null,
+            recurrence: record.recurrence,
+            referenceDate:
+              record.scheduledDate ?? record.completedDate ?? new Date(),
+          });
+          if (next) {
+            const nextRecord = repo.create({
+              assetId: record.assetId,
+              title: next.title,
+              description: next.description ?? undefined,
+              type: record.type,
+              status: MaintenanceStatus.SCHEDULED,
+              vendorId: record.vendorId,
+              cost: record.cost,
+              currency: record.currency,
+              scheduledDate: next.scheduledDate,
+              recurrence: record.recurrence,
+              parentRecordId: record.id,
+            });
+            await repo.save(nextRecord);
+          }
+        }
+      }
+      return saved;
+    };
+
+    const saved = this.dataSource
+      ? await this.dataSource.transaction((manager) =>
+          persistCompletion(manager.getRepository(MaintenanceRecord)),
+        )
+      : await persistCompletion(this.maintenanceRepo);
 
     const finished =
       status === MaintenanceStatus.COMPLETED ||

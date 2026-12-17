@@ -15,6 +15,8 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { ReservationsService } from './reservations.service';
+import { CreateReservationDto } from './dto/create-reservation.dto';
+import { CancelReservationDto } from './dto/cancel-reservation.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -31,17 +33,9 @@ export class ReservationsController {
   @Post()
   @ApiOperation({ summary: 'Create a reservation' })
   @ApiResponse({ status: 201, description: 'Reservation created' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 409, description: 'Time window conflict' })
-  create(
-    @Body()
-    dto: {
-      assetId: string;
-      startsAt: string;
-      endsAt: string;
-      purpose?: string;
-    },
-    @GetUser() user: User,
-  ) {
+  create(@Body() dto: CreateReservationDto, @GetUser() user: User) {
     return this.reservationsService.create(dto, user.id);
   }
 
@@ -70,7 +64,7 @@ export class ReservationsController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   cancel(
     @Param('id') id: string,
-    @Body() body: { reason?: string },
+    @Body() body: CancelReservationDto,
     @GetUser() user: User,
   ) {
     return this.reservationsService.cancel(

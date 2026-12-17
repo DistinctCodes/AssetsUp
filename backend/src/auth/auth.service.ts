@@ -13,6 +13,7 @@ import { User, UserRole } from '../users/entities/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { TokenRevocationService } from './token-revocation.service';
 import * as crypto from 'crypto';
 
 export interface AuthUser {
@@ -25,23 +26,11 @@ export interface AuthUser {
 
 @Injectable()
 export class AuthService {
-  // Explicit revocation list for refresh-token jtis, keyed by jti with the
-  // token's own expiry so entries can be pruned once they'd have expired
-  // naturally anyway. This is on top of (not instead of) the existing
-  // hash-rotation check below: rotation alone only catches *reuse of the
-  // previous* token, whereas this lets a specific token be revoked
-  // outright (e.g. on logout) even if it's still the *current* one.
-  //
-  // Caveat: this is in-process memory, so it resets on restart and isn't
-  // shared across multiple server instances. A production deployment
-  // running more than one instance needs this backed by a shared store
-  // (e.g. Redis) instead — noted here rather than silently assumed away.
-  private readonly revokedRefreshTokenJtis = new Map<string, number>(); // jti -> exp (unix seconds)
-
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly tokenRevocation: TokenRevocationService,
     @Optional() private readonly auditLogsService?: AuditLogsService,
     @Optional() passwords?: PasswordService,
   ) {
@@ -50,17 +39,17 @@ export class AuthService {
 
   private readonly passwords: PasswordService;
 
-  private pruneExpiredRevocations() {
-    const now = Math.floor(Date.now() / 1000);
-    for (const [jti, exp] of this.revokedRefreshTokenJtis) {
-      if (exp <= now) this.revokedRefreshTokenJtis.delete(jti);
-    }
-  }
-
-  private revokeRefreshToken(jti: string | undefined, exp: number | undefined) {
+  /**
+   * Revokes a refresh-token JTI in Redis with a TTL equal to the token's
+   * remaining lifetime. The revocation is visible to all replicas immediately.
+   * See issue #1919.
+   */
+  private async revokeRefreshToken(
+    jti: string | undefined,
+    exp: number | undefined,
+  ): Promise<void> {
     if (!jti || !exp) return;
-    this.revokedRefreshTokenJtis.set(jti, exp);
-    this.pruneExpiredRevocations();
+    await this.tokenRevocation.revoke(jti, exp);
   }
 
   private sanitizeUser(user: User): AuthUser {
@@ -181,14 +170,14 @@ export class AuthService {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
       });
 
-      if (payload?.jti && this.revokedRefreshTokenJtis.has(payload.jti)) {
+      if (payload?.jti && await this.tokenRevocation.isRevoked(payload.jti)) {
         throw new UnauthorizedException('Refresh token has been revoked');
       }
 
       const user = await this.usersService.findById(payload.sub);
       if (user.isActive === false) {
         await this.usersService.setRefreshTokenHash(user.id, null);
-        this.revokeRefreshToken(payload?.jti, payload?.exp);
+        await this.revokeRefreshToken(payload?.jti, payload?.exp);
         throw new UnauthorizedException('This account has been deactivated');
       }
       if (!user.refreshTokenHash) {
@@ -199,7 +188,7 @@ export class AuthService {
       if (submittedHash !== user.refreshTokenHash) {
         // Token reuse detected — revoke session
         await this.usersService.setRefreshTokenHash(user.id, null);
-        this.revokeRefreshToken(payload?.jti, payload?.exp);
+        await this.revokeRefreshToken(payload?.jti, payload?.exp);
         throw new UnauthorizedException(
           'Refresh token reuse detected — session revoked',
         );
@@ -210,7 +199,7 @@ export class AuthService {
       // overwritten anyway — the explicit revocation closes the window
       // where a copy of this exact token (e.g. logged, cached) is replayed
       // before an attacker-triggered reuse would otherwise be detected.
-      this.revokeRefreshToken(payload?.jti, payload?.exp);
+      await this.revokeRefreshToken(payload?.jti, payload?.exp);
 
       const authUser = this.sanitizeUser(user);
       const tokens = await this.generateTokenPair(authUser);
@@ -233,7 +222,7 @@ export class AuthService {
         } | null;
         // Only revoke a token that belongs to the user logging out.
         if (payload?.sub === userId) {
-          this.revokeRefreshToken(payload.jti, payload.exp);
+          await this.revokeRefreshToken(payload.jti, payload.exp);
         }
       } catch {
         // Malformed token on logout isn't actionable — the user is being
