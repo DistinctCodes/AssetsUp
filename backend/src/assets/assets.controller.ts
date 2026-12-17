@@ -31,6 +31,7 @@ import { BulkAssignDto } from './dto/bulk-assign.dto';
 import { BulkDeleteDto } from './dto/bulk-delete.dto';
 import { UpdateAssetStatusDto } from './dto/update-asset-status.dto';
 import { TransferAssetDto } from './dto/transfer-asset.dto';
+import { UpdateAssetDto } from './dto/update-asset.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -148,7 +149,7 @@ export class AssetsController {
   @Patch(':id')
   @ApiOperation({ summary: 'Update an asset' })
   @ApiResponse({ status: 200, description: 'Asset updated' })
-  async update(@Param('id') id: string, @Body() dto: any) {
+  async update(@Param('id') id: string, @Body() dto: UpdateAssetDto) {
     await this.assetsService.update(id, dto);
     return this.assetsService.findDetail(id);
   }

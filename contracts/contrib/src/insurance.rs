@@ -51,19 +51,29 @@ pub enum DataKey {
     Policy(BytesN<32>),
     Claim(BytesN<32>),
     PolicyClaims(BytesN<32>),
+    ApprovedInsurer(Address),
 }
 
 pub fn create_policy(env: Env, asset_id: BytesN<32>, policy_data: InsurancePolicy) {
     let store = env.storage().persistent();
 
-    // Authorization: admin or insurer
+    if asset_id != policy_data.asset_id {
+        crate::handle_error(&env, crate::Error::InvalidInput);
+    }
+
+    // Authorization: the admin or an approved insurer, plus the holder.
     let admin: Address = store
         .get(&GlobalDataKey::Admin)
         .unwrap_or_else(|| crate::handle_error(&env, crate::Error::NotInitialized));
-    if policy_data.insurer != admin {
-        policy_data.insurer.require_auth();
-    } else {
-        admin.require_auth();
+    if policy_data.insurer != admin
+        && !store.has(&DataKey::ApprovedInsurer(policy_data.insurer.clone()))
+    {
+        crate::handle_error(&env, crate::Error::Unauthorized);
+    }
+    policy_data.insurer.require_auth();
+    // One address cannot authorize the same call twice.
+    if policy_data.holder != policy_data.insurer {
+        policy_data.holder.require_auth();
     }
 
     let key = DataKey::Policy(policy_data.policy_id.clone());
@@ -80,6 +90,23 @@ pub fn create_policy(env: Env, asset_id: BytesN<32>, policy_data: InsurancePolic
         &policy_data.insurer,
         &policy_data.holder,
     );
+}
+
+/// Adds or removes an insurer from the allow-list. Admin only.
+pub fn set_insurer(env: Env, caller: Address, insurer: Address, approved: bool) {
+    caller.require_auth();
+    let store = env.storage().persistent();
+    let admin: Address = store
+        .get(&GlobalDataKey::Admin)
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::NotInitialized));
+    if caller != admin {
+        crate::handle_error(&env, crate::Error::Unauthorized);
+    }
+    if approved {
+        store.set(&DataKey::ApprovedInsurer(insurer), &true);
+    } else {
+        store.remove(&DataKey::ApprovedInsurer(insurer));
+    }
 }
 
 pub fn get_policy(env: Env, policy_id: BytesN<32>) -> InsurancePolicy {
