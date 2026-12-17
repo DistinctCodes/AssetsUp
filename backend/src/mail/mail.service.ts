@@ -39,7 +39,9 @@ export class MailService {
     const { subject, html, text } = renderTemplate(template, context);
 
     if (!this.transporter) {
-      this.logger.log(`[mail:dev] to=${to} template=${template} subject="${subject}"`);
+      this.logger.log(
+        `[mail:dev] to=${to} template=${template} subject="${subject}"`,
+      );
       return;
     }
 

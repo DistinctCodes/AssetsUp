@@ -9,7 +9,10 @@ describe('ibinola-csv-import-row-validation.helper', () => {
 
   it('reports bad rows and imports the rest', () => {
     const csv = 'assetTag,name\nAST-1,Laptop\n,MissingTag\nAST-3,Monitor\n';
-    const result = applyValidatedImport(csv, columns, (r) => ({ tag: r.assetTag, name: r.name }));
+    const result = applyValidatedImport(csv, columns, (r) => ({
+      tag: r.assetTag,
+      name: r.name,
+    }));
     expect(result.totalRows).toBe(3);
     expect(result.invalid).toHaveLength(1);
     expect(result.invalid[0].rowNumber).toBe(3);
@@ -22,7 +25,9 @@ describe('ibinola-csv-import-row-validation.helper', () => {
 
   it('supports dry-run without producing imported records', () => {
     const csv = 'assetTag,name\nAST-1,Laptop\n';
-    const result = applyValidatedImport(csv, columns, (r) => r, { dryRun: true });
+    const result = applyValidatedImport(csv, columns, (r) => r, {
+      dryRun: true,
+    });
     expect(result.dryRun).toBe(true);
     expect(result.valid).toHaveLength(1);
     expect(result.imported).toHaveLength(0);

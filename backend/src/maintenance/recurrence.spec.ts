@@ -64,7 +64,11 @@ describe('advance', () => {
 
 describe('generateOccurrences', () => {
   it('returns future occurrences in order', () => {
-    const dates = generateOccurrences(START, { frequency: 'WEEKLY', count: 3 }, { now });
+    const dates = generateOccurrences(
+      START,
+      { frequency: 'WEEKLY', count: 3 },
+      { now },
+    );
     expect(dates.map(iso)).toEqual([
       '2026-01-15T09:00:00.000Z',
       '2026-01-22T09:00:00.000Z',
@@ -73,9 +77,13 @@ describe('generateOccurrences', () => {
   });
 
   it('skips occurrences already in the past', () => {
-    const dates = generateOccurrences(START, { frequency: 'DAILY', count: 3 }, {
-      now: new Date('2026-01-16T12:00:00.000Z'),
-    });
+    const dates = generateOccurrences(
+      START,
+      { frequency: 'DAILY', count: 3 },
+      {
+        now: new Date('2026-01-16T12:00:00.000Z'),
+      },
+    );
     expect(dates.map(iso)).toEqual([
       '2026-01-17T09:00:00.000Z',
       '2026-01-18T09:00:00.000Z',
@@ -84,7 +92,9 @@ describe('generateOccurrences', () => {
   });
 
   it('honours the count', () => {
-    expect(generateOccurrences(START, { frequency: 'DAILY', count: 2 }, { now })).toHaveLength(2);
+    expect(
+      generateOccurrences(START, { frequency: 'DAILY', count: 2 }, { now }),
+    ).toHaveLength(2);
   });
 
   it('stops at the until date', () => {
@@ -97,19 +107,31 @@ describe('generateOccurrences', () => {
   });
 
   it('caps the number of occurrences', () => {
-    const dates = generateOccurrences(START, { frequency: 'DAILY' }, { now, maxOccurrences: 5 });
+    const dates = generateOccurrences(
+      START,
+      { frequency: 'DAILY' },
+      { now, maxOccurrences: 5 },
+    );
     expect(dates).toHaveLength(5);
     expect(DEFAULT_MAX_OCCURRENCES).toBe(100);
   });
 
   it('returns nothing for a zero count or an unusable start', () => {
-    expect(generateOccurrences(START, { frequency: 'DAILY', count: 0 }, { now })).toEqual([]);
-    expect(generateOccurrences('not-a-date', { frequency: 'DAILY' }, { now })).toEqual([]);
+    expect(
+      generateOccurrences(START, { frequency: 'DAILY', count: 0 }, { now }),
+    ).toEqual([]);
+    expect(
+      generateOccurrences('not-a-date', { frequency: 'DAILY' }, { now }),
+    ).toEqual([]);
   });
 
   it('returns nothing when the schedule has already ended', () => {
     expect(
-      generateOccurrences(START, { frequency: 'DAILY', until: '2025-01-01T00:00:00.000Z' }, { now }),
+      generateOccurrences(
+        START,
+        { frequency: 'DAILY', until: '2025-01-01T00:00:00.000Z' },
+        { now },
+      ),
     ).toEqual([]);
   });
 });
@@ -122,6 +144,12 @@ describe('nextOccurrence', () => {
   });
 
   it('returns null when the schedule is finished', () => {
-    expect(nextOccurrence(START, { frequency: 'DAILY', until: '2025-01-01' }, { now })).toBeNull();
+    expect(
+      nextOccurrence(
+        START,
+        { frequency: 'DAILY', until: '2025-01-01' },
+        { now },
+      ),
+    ).toBeNull();
   });
 });

@@ -94,37 +94,39 @@ export class LicensesService {
   }
 
   async assign(licenseId: string, dto: { userId: string }) {
-    const license = await this.dataSource.transaction(async (manager) => {
-      // Pessimistic write lock prevents concurrent over-allocation
-      const lic = await manager.findOne(License, {
-        where: { id: licenseId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!lic) throw new NotFoundException(`License ${licenseId} not found`);
+    const license = await this.dataSource
+      .transaction(async (manager) => {
+        // Pessimistic write lock prevents concurrent over-allocation
+        const lic = await manager.findOne(License, {
+          where: { id: licenseId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!lic) throw new NotFoundException(`License ${licenseId} not found`);
 
-      if (lic.seatsUsed >= lic.seatsTotal) {
-        throw new ConflictException(
-          'No available seats remaining for this license',
-        );
-      }
+        if (lic.seatsUsed >= lic.seatsTotal) {
+          throw new ConflictException(
+            'No available seats remaining for this license',
+          );
+        }
 
-      const existing = await manager.findOne(LicenseSeatAssignment, {
-        where: { licenseId, userId: dto.userId, unassignedAt: IsNull() },
-      });
-      if (existing) {
-        throw new ConflictException(
-          'This user already holds a seat for this license',
-        );
-      }
+        const existing = await manager.findOne(LicenseSeatAssignment, {
+          where: { licenseId, userId: dto.userId, unassignedAt: IsNull() },
+        });
+        if (existing) {
+          throw new ConflictException(
+            'This user already holds a seat for this license',
+          );
+        }
 
-      const assignment = manager.create(LicenseSeatAssignment, {
-        licenseId,
-        userId: dto.userId,
-      });
-      await manager.save(assignment);
-      lic.seatsUsed += 1;
-      await manager.save(lic);
-    }).then(() => this.findById(licenseId));
+        const assignment = manager.create(LicenseSeatAssignment, {
+          licenseId,
+          userId: dto.userId,
+        });
+        await manager.save(assignment);
+        lic.seatsUsed += 1;
+        await manager.save(lic);
+      })
+      .then(() => this.findById(licenseId));
     this.events?.emit('license.seat_assigned', {
       licenseId,
       licenseName: license?.name,

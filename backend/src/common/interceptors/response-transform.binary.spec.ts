@@ -1,4 +1,9 @@
-import { Controller, Get, INestApplication, StreamableFile } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  INestApplication,
+  StreamableFile,
+} from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
@@ -23,7 +28,9 @@ describe('ResponseTransformInterceptor over HTTP', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [ProbeController],
-      providers: [{ provide: APP_INTERCEPTOR, useClass: ResponseTransformInterceptor }],
+      providers: [
+        { provide: APP_INTERCEPTOR, useClass: ResponseTransformInterceptor },
+      ],
     }).compile();
     app = moduleRef.createNestApplication();
     await app.init();

@@ -19,7 +19,10 @@ export function buildEntityCacheKey(entity: string, id: string): string {
   return `${entity}:${id}`;
 }
 
-export function buildEntityCacheKeys(entity: string, ids: ReadonlyArray<string>): string[] {
+export function buildEntityCacheKeys(
+  entity: string,
+  ids: ReadonlyArray<string>,
+): string[] {
   return ids
     .filter((id): id is string => typeof id === 'string' && id.length > 0)
     .map((id) => buildEntityCacheKey(entity, id));
@@ -34,9 +37,10 @@ export async function invalidateEntities(
   entity: string,
   ids?: ReadonlyArray<string>,
 ): Promise<string[]> {
-  const keys = ids === undefined
-    ? buildInvalidationPattern(entity)
-    : buildEntityCacheKeys(entity, ids);
+  const keys =
+    ids === undefined
+      ? buildInvalidationPattern(entity)
+      : buildEntityCacheKeys(entity, ids);
   if (Array.isArray(keys) && keys.length === 0) return [];
   await store.del(keys as string | string[]);
   return Array.isArray(keys) ? keys : [keys];

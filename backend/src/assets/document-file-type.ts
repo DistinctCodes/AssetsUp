@@ -19,12 +19,19 @@ const LEGACY_OFFICE: Record<string, string> = {
  * The MIME type read from the file's bytes, or `null` if it is not an allowed
  * type. The client's declared type is never consulted.
  */
-export function detectDocumentType(buf: Buffer, filename: string): string | null {
+export function detectDocumentType(
+  buf: Buffer,
+  filename: string,
+): string | null {
   if (startsWith(buf, [0x25, 0x50, 0x44, 0x46, 0x2d])) return 'application/pdf';
-  if (startsWith(buf, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (startsWith(buf, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    return 'image/png';
   if (startsWith(buf, [0xff, 0xd8, 0xff])) return 'image/jpeg';
   if (startsWith(buf, [0x47, 0x49, 0x46, 0x38])) return 'image/gif';
-  if (startsWith(buf, [0x52, 0x49, 0x46, 0x46]) && startsWith(buf, [0x57, 0x45, 0x42, 0x50], 8)) {
+  if (
+    startsWith(buf, [0x52, 0x49, 0x46, 0x46]) &&
+    startsWith(buf, [0x57, 0x45, 0x42, 0x50], 8)
+  ) {
     return 'image/webp';
   }
   const ext = extension(filename);
@@ -32,7 +39,8 @@ export function detectDocumentType(buf: Buffer, filename: string): string | null
     const zipped = ZIPPED[ext];
     return zipped && buf.includes(zipped[0]) ? zipped[1] : null;
   }
-  if (startsWith(buf, [0xd0, 0xcf, 0x11, 0xe0])) return LEGACY_OFFICE[ext] ?? null;
+  if (startsWith(buf, [0xd0, 0xcf, 0x11, 0xe0]))
+    return LEGACY_OFFICE[ext] ?? null;
   // Plain text: no NUL bytes, and only under a text extension.
   if ((ext === 'txt' || ext === 'csv') && !buf.includes(0)) {
     return ext === 'csv' ? 'text/csv' : 'text/plain';

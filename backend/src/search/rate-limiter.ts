@@ -38,7 +38,12 @@ export class SlidingWindowRateLimiter {
     const bucketKey = this.keyFor(key);
     const now = this.now();
     if (this.limit <= 0) {
-      return { allowed: false, limit: this.limit, remaining: 0, retryAfterMs: this.windowMs };
+      return {
+        allowed: false,
+        limit: this.limit,
+        remaining: 0,
+        retryAfterMs: this.windowMs,
+      };
     }
     const start = this.windowStart(now);
     const recent = (this.hits.get(bucketKey) ?? []).filter((at) => at > start);

@@ -35,14 +35,20 @@ export function errorCode(error: unknown): string | null {
 
 export function isRetryableError(error: unknown): boolean {
   const code = errorCode(error);
-  if (code !== null && (RETRYABLE_ERROR_CODES as readonly string[]).includes(code)) {
+  if (
+    code !== null &&
+    (RETRYABLE_ERROR_CODES as readonly string[]).includes(code)
+  ) {
     return true;
   }
   const message =
     typeof error === 'object' && error !== null
       ? (error as { message?: unknown }).message
       : undefined;
-  return typeof message === 'string' && /timeout|timed out|ECONNRESET|socket hang up/i.test(message);
+  return (
+    typeof message === 'string' &&
+    /timeout|timed out|ECONNRESET|socket hang up/i.test(message)
+  );
 }
 
 export function computeBackoffDelayMs(
@@ -53,7 +59,8 @@ export function computeBackoffDelayMs(
   const factor = options.factor ?? DEFAULT_FACTOR;
   const max = options.maxDelayMs ?? DEFAULT_MAX_DELAY_MS;
   const jitter = options.jitter ?? DEFAULT_JITTER;
-  const safeAttempt = Number.isFinite(attempt) && attempt > 0 ? Math.floor(attempt) : 1;
+  const safeAttempt =
+    Number.isFinite(attempt) && attempt > 0 ? Math.floor(attempt) : 1;
   const raw = base * Math.pow(factor, safeAttempt - 1);
   const capped = Math.min(max, raw);
   if (!jitter) return capped;
@@ -79,7 +86,9 @@ export async function withRetry<T>(
   options: RetryOptions = {},
 ): Promise<T> {
   const maxAttempts = Math.max(1, options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS);
-  const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sleep =
+    options.sleep ??
+    ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {

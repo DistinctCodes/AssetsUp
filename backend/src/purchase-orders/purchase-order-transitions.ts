@@ -8,7 +8,9 @@ export const PURCHASE_ORDER_STATUSES = [
 
 export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number];
 
-export const PURCHASE_ORDER_TRANSITIONS: Readonly<Record<string, readonly string[]>> = {
+export const PURCHASE_ORDER_TRANSITIONS: Readonly<
+  Record<string, readonly string[]>
+> = {
   DRAFT: ['SUBMITTED', 'CANCELLED'],
   SUBMITTED: ['APPROVED', 'CANCELLED'],
   APPROVED: ['RECEIVED'],

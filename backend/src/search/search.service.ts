@@ -32,7 +32,9 @@ export class SearchService {
     return {
       query,
       results: {
-        assets: wanted.has('assets') ? await this.searchAssets(query, limit) : [],
+        assets: wanted.has('assets')
+          ? await this.searchAssets(query, limit)
+          : [],
         users: wanted.has('users') ? await this.searchUsers(query, limit) : [],
         documents: wanted.has('documents')
           ? await this.searchDocuments(query, limit)
@@ -44,11 +46,17 @@ export class SearchService {
   // Each of these narrows the corresponding table with a case-insensitive match
   // on its searchable columns (assets: name/assetId/serialNumber/manufacturer/
   // model/tags; users: name/email; documents: name).
-  private async searchAssets(_query: string, _limit: number): Promise<SearchHit[]> {
+  private async searchAssets(
+    _query: string,
+    _limit: number,
+  ): Promise<SearchHit[]> {
     return [];
   }
 
-  private async searchUsers(_query: string, _limit: number): Promise<SearchHit[]> {
+  private async searchUsers(
+    _query: string,
+    _limit: number,
+  ): Promise<SearchHit[]> {
     return [];
   }
 

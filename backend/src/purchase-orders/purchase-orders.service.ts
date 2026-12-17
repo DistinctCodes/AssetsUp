@@ -10,7 +10,10 @@ import {
   PurchaseOrderLineItem,
   POStatus,
 } from './entities/purchase-order.entity';
-import { PaginationQueryDto, PaginatedResponse } from '../common/dto/pagination.dto';
+import {
+  PaginationQueryDto,
+  PaginatedResponse,
+} from '../common/dto/pagination.dto';
 
 @Injectable()
 export class PurchaseOrdersService {
@@ -21,7 +24,9 @@ export class PurchaseOrdersService {
     private readonly lineItemRepo: Repository<PurchaseOrderLineItem>,
   ) {}
 
-  async findAll(query: PaginationQueryDto): Promise<PaginatedResponse<PurchaseOrder>> {
+  async findAll(
+    query: PaginationQueryDto,
+  ): Promise<PaginatedResponse<PurchaseOrder>> {
     const { page = 1, limit = 20, search } = query;
     const where = search ? { poNumber: ILike(`%${search}%`) } : {};
     const [items, total] = await this.poRepo.findAndCount({
@@ -43,11 +48,19 @@ export class PurchaseOrdersService {
     return po;
   }
 
-  async create(dto: Partial<PurchaseOrder> & { lineItems?: Partial<PurchaseOrderLineItem>[] }) {
+  async create(
+    dto: Partial<PurchaseOrder> & {
+      lineItems?: Partial<PurchaseOrderLineItem>[];
+    },
+  ) {
     const count = await this.poRepo.count();
     const poNumber = dto.poNumber || `PO-${String(count + 1).padStart(5, '0')}`;
     const { lineItems, ...poData } = dto;
-    const po = this.poRepo.create({ ...poData, poNumber, status: POStatus.DRAFT });
+    const po = this.poRepo.create({
+      ...poData,
+      poNumber,
+      status: POStatus.DRAFT,
+    });
     const saved = await this.poRepo.save(po);
 
     if (lineItems && lineItems.length > 0) {
@@ -67,7 +80,9 @@ export class PurchaseOrdersService {
 
   async update(
     id: string,
-    dto: Partial<PurchaseOrder> & { lineItems?: Partial<PurchaseOrderLineItem>[] },
+    dto: Partial<PurchaseOrder> & {
+      lineItems?: Partial<PurchaseOrderLineItem>[];
+    },
   ) {
     const po = await this.findById(id);
     if (po.status !== POStatus.DRAFT) {
@@ -96,7 +111,9 @@ export class PurchaseOrdersService {
   async submit(id: string) {
     const po = await this.findById(id);
     if (po.status !== POStatus.DRAFT) {
-      throw new BadRequestException('Only draft purchase orders can be submitted');
+      throw new BadRequestException(
+        'Only draft purchase orders can be submitted',
+      );
     }
     po.status = POStatus.SUBMITTED;
     return this.poRepo.save(po);
@@ -127,10 +144,7 @@ export class PurchaseOrdersService {
 
   async cancel(id: string) {
     const po = await this.findById(id);
-    if (
-      po.status !== POStatus.DRAFT &&
-      po.status !== POStatus.SUBMITTED
-    ) {
+    if (po.status !== POStatus.DRAFT && po.status !== POStatus.SUBMITTED) {
       throw new BadRequestException(
         'Only draft or submitted purchase orders can be cancelled',
       );

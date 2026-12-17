@@ -37,7 +37,10 @@ import { TransferAssetDto } from './dto/transfer-asset.dto';
 
 /** A domain event to publish once the transaction that produced it has committed. */
 interface PendingEvent {
-  name: 'asset.status_changed' | 'asset.transferred';
+  name:
+    | 'asset.created'
+    | 'asset.status_changed'
+    | 'asset.transferred';
   payload: Record<string, unknown>;
 }
 
@@ -164,7 +167,15 @@ export class AssetsService {
       purchaseCost: rest.purchaseCost ?? purchasePrice,
       assetTag,
     });
-    return this.assetRepo.save(asset);
+    const saved = await this.assetRepo.save(asset);
+    // Domain event: webhook subscriptions (and any other listener) learn that
+    // an asset now exists. Emitted after the row is durably saved.
+    this.eventEmitter.emit('asset.created', {
+      id: saved.id,
+      assetTag: saved.assetTag,
+      name: saved.name,
+    });
+    return saved;
   }
 
   /** Next default tag. Counts soft-deleted rows so a used tag is not reissued. */
@@ -213,7 +224,9 @@ export class AssetsService {
       );
     // A public tag is checked first: a mistyped one is rejected with a clear
     // message instead of falling through to a lookup that can only say "not found".
-    const publicTag = isUuid ? ({ ok: false, reason: 'format' } as const) : parsePublicTag(assetId);
+    const publicTag = isUuid
+      ? ({ ok: false, reason: 'format' } as const)
+      : parsePublicTag(assetId);
     if (!publicTag.ok && publicTag.reason === 'checksum') {
       throw new BadRequestException(
         'The public asset tag is mistyped (checksum mismatch). Check the label and try again.',
@@ -235,21 +248,31 @@ export class AssetsService {
    * Gives the asset an optional public tag (idempotent: an asset keeps the tag it already has).
    * Returns the canonical and the display form.
    */
-  async assignPublicTag(id: string): Promise<{ publicTag: string; display: string }> {
+  async assignPublicTag(
+    id: string,
+  ): Promise<{ publicTag: string; display: string }> {
     const asset = await this.assetRepo.findOne({ where: { id } });
     if (!asset) throw new NotFoundException('Asset not found');
     if (!asset.publicTag) {
       for (let attempt = 0; attempt < 5; attempt++) {
         const candidate = generatePublicTag();
-        if (!(await this.assetRepo.findOne({ where: { publicTag: candidate } }))) {
+        if (
+          !(await this.assetRepo.findOne({ where: { publicTag: candidate } }))
+        ) {
           asset.publicTag = candidate;
           await this.assetRepo.save(asset);
           break;
         }
       }
-      if (!asset.publicTag) throw new ConflictException('Could not allocate a public tag; try again.');
+      if (!asset.publicTag)
+        throw new ConflictException(
+          'Could not allocate a public tag; try again.',
+        );
     }
-    return { publicTag: asset.publicTag, display: formatPublicTag(asset.publicTag) };
+    return {
+      publicTag: asset.publicTag,
+      display: formatPublicTag(asset.publicTag),
+    };
   }
 
   /**

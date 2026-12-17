@@ -44,7 +44,9 @@ export class AssetHistoryService {
     input: RecordHistoryInput,
     manager?: EntityManager,
   ): Promise<AssetHistoryEvent> {
-    const repo = manager ? manager.getRepository(AssetHistoryEvent) : this.historyRepo;
+    const repo = manager
+      ? manager.getRepository(AssetHistoryEvent)
+      : this.historyRepo;
     const event = repo.create({
       assetId: input.assetId,
       action: input.action,

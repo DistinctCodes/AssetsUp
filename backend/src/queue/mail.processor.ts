@@ -21,7 +21,9 @@ export class MailProcessor {
   @Process('send')
   async handleSend(job: Job<MailJobData>): Promise<void> {
     const { to, template } = job.data;
-    this.logger.log(`Processing mail job ${job.id}: to=${to} template=${template}`);
+    this.logger.log(
+      `Processing mail job ${job.id}: to=${to} template=${template}`,
+    );
     // Delegate to MailService.send() to perform SMTP delivery.
   }
 

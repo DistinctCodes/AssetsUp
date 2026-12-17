@@ -25,7 +25,9 @@ describe('actor identity', () => {
   });
 
   it('is a 401 when there is no user', () => {
-    expect(() => factory()('id', context(undefined))).toThrow(UnauthorizedException);
+    expect(() => factory()('id', context(undefined))).toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('records the caller as the approver', () => {

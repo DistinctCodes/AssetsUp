@@ -1,6 +1,4 @@
-import {
-  describeIllegalTransition,
-} from './purchase-order-transitions';
+import { describeIllegalTransition } from './purchase-order-transitions';
 import {
   explainPurchaseOrderAction,
   validatePurchaseOrderAction,

@@ -1,4 +1,10 @@
-import { signPayload, parseSignatureHeader, constantTimeEqual, verifySignature, SIGNATURE_PREFIX } from './webhook-signature';
+import {
+  signPayload,
+  parseSignatureHeader,
+  constantTimeEqual,
+  verifySignature,
+  SIGNATURE_PREFIX,
+} from './webhook-signature';
 
 const SECRET = 'whsec_test_secret';
 const PAYLOAD = '{"event":"asset.created","id":"abc-123"}';
@@ -15,7 +21,9 @@ describe('signPayload', () => {
   });
 
   it('changes when the secret changes', () => {
-    expect(signPayload(PAYLOAD, SECRET)).not.toBe(signPayload(PAYLOAD, 'other'));
+    expect(signPayload(PAYLOAD, SECRET)).not.toBe(
+      signPayload(PAYLOAD, 'other'),
+    );
   });
 });
 
@@ -32,7 +40,9 @@ describe('parseSignatureHeader', () => {
 
   it('uses the first entry when several signatures are sent', () => {
     const digest = signPayload(PAYLOAD, SECRET).slice(SIGNATURE_PREFIX.length);
-    expect(parseSignatureHeader(`sha256=${digest}, sha256=deadbeef`)).toBe(digest);
+    expect(parseSignatureHeader(`sha256=${digest}, sha256=deadbeef`)).toBe(
+      digest,
+    );
   });
 
   it('rejects malformed or missing headers', () => {
@@ -64,7 +74,9 @@ describe('constantTimeEqual', () => {
 
 describe('verifySignature', () => {
   it('accepts a correctly signed payload', () => {
-    expect(verifySignature(PAYLOAD, signPayload(PAYLOAD, SECRET), SECRET)).toBe(true);
+    expect(verifySignature(PAYLOAD, signPayload(PAYLOAD, SECRET), SECRET)).toBe(
+      true,
+    );
   });
 
   it('rejects a payload that was modified after signing', () => {
@@ -73,7 +85,9 @@ describe('verifySignature', () => {
   });
 
   it('rejects a signature made with another secret', () => {
-    expect(verifySignature(PAYLOAD, signPayload(PAYLOAD, 'other'), SECRET)).toBe(false);
+    expect(
+      verifySignature(PAYLOAD, signPayload(PAYLOAD, 'other'), SECRET),
+    ).toBe(false);
   });
 
   it('rejects requests with no signature header', () => {
@@ -82,10 +96,14 @@ describe('verifySignature', () => {
   });
 
   it('rejects when the shared secret is not configured', () => {
-    expect(verifySignature(PAYLOAD, signPayload(PAYLOAD, SECRET), '')).toBe(false);
+    expect(verifySignature(PAYLOAD, signPayload(PAYLOAD, SECRET), '')).toBe(
+      false,
+    );
   });
 
   it('rejects a non-string payload', () => {
-    expect(verifySignature(undefined, signPayload(PAYLOAD, SECRET), SECRET)).toBe(false);
+    expect(
+      verifySignature(undefined, signPayload(PAYLOAD, SECRET), SECRET),
+    ).toBe(false);
   });
 });

@@ -29,7 +29,10 @@ export class PurchaseOrdersController {
 
   @Get()
   @ApiOperation({ summary: 'List all purchase orders' })
-  @ApiResponse({ status: 200, description: 'Paginated list of purchase orders' })
+  @ApiResponse({
+    status: 200,
+    description: 'Paginated list of purchase orders',
+  })
   findAll(@Query() query: PaginationQueryDto) {
     return this.poService.findAll(query);
   }

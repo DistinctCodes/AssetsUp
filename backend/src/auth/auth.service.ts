@@ -141,7 +141,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const isMatch = await this.passwords.compare(dto.password, user.passwordHash);
+    const isMatch = await this.passwords.compare(
+      dto.password,
+      user.passwordHash,
+    );
     if (!isMatch) {
       throw new UnauthorizedException('Invalid credentials');
     }

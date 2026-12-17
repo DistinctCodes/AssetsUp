@@ -1,5 +1,9 @@
 import 'reflect-metadata';
-import { ApiEnvelope, ApiErrorEnvelope, ErrorEnvelopeDto } from './api-envelope.decorator';
+import {
+  ApiEnvelope,
+  ApiErrorEnvelope,
+  ErrorEnvelopeDto,
+} from './api-envelope.decorator';
 
 class Thing {}
 

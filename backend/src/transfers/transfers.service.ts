@@ -13,7 +13,10 @@ import {
   AssetTransfer,
   TransferStatus,
 } from './entities/asset-transfer.entity';
-import { PaginationQueryDto, PaginatedResponse } from '../common/dto/pagination.dto';
+import {
+  PaginationQueryDto,
+  PaginatedResponse,
+} from '../common/dto/pagination.dto';
 import { Asset } from '../assets/entities/asset.entity';
 import { AssetHistoryService } from '../assets/asset-history.service';
 import {
@@ -140,9 +143,7 @@ export class TransfersService {
   async complete(id: string, actorId?: string) {
     const tr = await this.findById(id);
     if (tr.status !== TransferStatus.APPROVED) {
-      throw new BadRequestException(
-        'Only approved transfers can be completed',
-      );
+      throw new BadRequestException('Only approved transfers can be completed');
     }
     await this.transferRepo.manager.transaction(async (manager) => {
       await this.transition(manager, id, TransferStatus.APPROVED, {

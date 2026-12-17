@@ -31,6 +31,8 @@ export async function createInitialAdmin(ds: DataSource): Promise<boolean> {
 if (require.main === module) {
   AppDataSource.initialize()
     .then((ds) => createInitialAdmin(ds))
-    .then((created) => console.log(created ? 'Admin created' : 'No admin created'))
+    .then((created) =>
+      console.log(created ? 'Admin created' : 'No admin created'),
+    )
     .then(() => AppDataSource.destroy());
 }

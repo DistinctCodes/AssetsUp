@@ -9,7 +9,9 @@ export function signPayload(payload: string, secret: string): string {
     .digest('hex')}`;
 }
 
-export function parseSignatureHeader(header: string | null | undefined): string | null {
+export function parseSignatureHeader(
+  header: string | null | undefined,
+): string | null {
   if (typeof header !== 'string') return null;
   const first = header.split(',')[0].trim();
   if (!first.toLowerCase().startsWith(SIGNATURE_PREFIX)) return null;
@@ -31,10 +33,17 @@ export function verifySignature(
   header: string | null | undefined,
   secret: string,
 ): boolean {
-  if (typeof payload !== 'string' || typeof secret !== 'string' || secret.length === 0) {
+  if (
+    typeof payload !== 'string' ||
+    typeof secret !== 'string' ||
+    secret.length === 0
+  ) {
     return false;
   }
   const provided = parseSignatureHeader(header);
   if (provided === null) return false;
-  return constantTimeEqual(provided, signPayload(payload, secret).slice(SIGNATURE_PREFIX.length));
+  return constantTimeEqual(
+    provided,
+    signPayload(payload, secret).slice(SIGNATURE_PREFIX.length),
+  );
 }

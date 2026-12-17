@@ -10,8 +10,21 @@ import {
 } from './vendor-duplicates';
 
 const VENDORS = [
-  { id: 'v1', name: 'Acme Supplies LLC', code: 'ACME', email: 'sales@acme.com', phone: '+1 (555) 010-1234', taxId: 'US-12345' },
-  { id: 'v2', name: 'Globex Industrial', code: 'GLBX', email: 'contact@globex.io', phone: '5559876543' },
+  {
+    id: 'v1',
+    name: 'Acme Supplies LLC',
+    code: 'ACME',
+    email: 'sales@acme.com',
+    phone: '+1 (555) 010-1234',
+    taxId: 'US-12345',
+  },
+  {
+    id: 'v2',
+    name: 'Globex Industrial',
+    code: 'GLBX',
+    email: 'contact@globex.io',
+    phone: '5559876543',
+  },
 ];
 
 describe('normalizers', () => {
@@ -62,21 +75,34 @@ describe('detectDuplicates', () => {
   it('flags a repeated vendor code', () => {
     const result = detectDuplicates(VENDORS, { name: 'New Co', code: 'acme' });
     expect(result.duplicate).toBe(true);
-    expect(result.match).toMatchObject({ field: 'code', vendorId: 'v1', confidence: 1 });
+    expect(result.match).toMatchObject({
+      field: 'code',
+      vendorId: 'v1',
+      confidence: 1,
+    });
   });
 
   it('flags a repeated tax id', () => {
-    const result = detectDuplicates(VENDORS, { name: 'New Co', taxId: 'us 12345' });
+    const result = detectDuplicates(VENDORS, {
+      name: 'New Co',
+      taxId: 'us 12345',
+    });
     expect(result.match).toMatchObject({ field: 'taxId', confidence: 1 });
   });
 
   it('flags a repeated email regardless of case', () => {
-    const result = detectDuplicates(VENDORS, { name: 'New Co', email: 'SALES@acme.com' });
+    const result = detectDuplicates(VENDORS, {
+      name: 'New Co',
+      email: 'SALES@acme.com',
+    });
     expect(result.match).toMatchObject({ field: 'email', confidence: 1 });
   });
 
   it('flags a repeated phone with different formatting', () => {
-    const result = detectDuplicates(VENDORS, { name: 'New Co', phone: '555-010-1234' });
+    const result = detectDuplicates(VENDORS, {
+      name: 'New Co',
+      phone: '555-010-1234',
+    });
     expect(result.match).toMatchObject({ field: 'phone', confidence: 0.95 });
   });
 
@@ -93,12 +119,21 @@ describe('detectDuplicates', () => {
   });
 
   it('ignores the vendor being edited', () => {
-    const result = detectDuplicates(VENDORS, { id: 'v1', name: 'Acme Supplies LLC', code: 'ACME' });
+    const result = detectDuplicates(VENDORS, {
+      id: 'v1',
+      name: 'Acme Supplies LLC',
+      code: 'ACME',
+    });
     expect(result.duplicate).toBe(false);
   });
 
   it('does not match on empty optional fields', () => {
-    const result = detectDuplicates(VENDORS, { name: 'New Co', code: '', email: '', phone: '' });
+    const result = detectDuplicates(VENDORS, {
+      name: 'New Co',
+      code: '',
+      email: '',
+      phone: '',
+    });
     expect(result.candidates).toEqual([]);
   });
 
@@ -108,7 +143,10 @@ describe('detectDuplicates', () => {
       code: 'ACME',
     });
     expect(result.candidates.length).toBe(2);
-    expect(result.candidates[0]).toMatchObject({ field: 'code', vendorId: 'v1' });
+    expect(result.candidates[0]).toMatchObject({
+      field: 'code',
+      vendorId: 'v1',
+    });
     for (let i = 1; i < result.candidates.length; i += 1) {
       expect(result.candidates[i - 1].confidence).toBeGreaterThanOrEqual(
         result.candidates[i].confidence,
@@ -117,7 +155,9 @@ describe('detectDuplicates', () => {
   });
 
   it('handles an empty vendor list', () => {
-    expect(detectDuplicates([], { name: 'Acme Supplies' }).duplicate).toBe(false);
+    expect(detectDuplicates([], { name: 'Acme Supplies' }).duplicate).toBe(
+      false,
+    );
   });
 });
 
@@ -135,6 +175,11 @@ describe('duplicateMessage', () => {
   });
 
   it('returns null when there is no duplicate', () => {
-    expect(duplicateMessage(detectDuplicates(VENDORS, { name: 'Initech Systems' }), VENDORS)).toBeNull();
+    expect(
+      duplicateMessage(
+        detectDuplicates(VENDORS, { name: 'Initech Systems' }),
+        VENDORS,
+      ),
+    ).toBeNull();
   });
 });

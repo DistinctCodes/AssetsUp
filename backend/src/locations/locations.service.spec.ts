@@ -9,7 +9,7 @@ import { LocationsService } from './locations.service';
 import { Location } from './entities/location.entity';
 import { Asset } from '../assets/entities/asset.entity';
 
-type MockRepo<T = any> = {
+type MockRepo<_T = any> = {
   find: jest.Mock;
   findOne: jest.Mock;
   create: jest.Mock;

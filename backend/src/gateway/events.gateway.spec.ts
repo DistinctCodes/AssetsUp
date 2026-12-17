@@ -9,7 +9,10 @@ function socket(userId?: string) {
   return {
     id: `sock-${userId ?? 'anon'}`,
     data: {} as Record<string, any>,
-    handshake: { headers: { authorization: userId ? `Bearer tok-${userId}` : undefined }, query: {} },
+    handshake: {
+      headers: { authorization: userId ? `Bearer tok-${userId}` : undefined },
+      query: {},
+    },
     rooms,
     join: jest.fn((room: string) => void rooms.add(room)),
     leave: jest.fn((room: string) => void rooms.delete(room)),
@@ -23,7 +26,8 @@ function fakeServer() {
   return {
     emitted,
     to: (room: string) => ({
-      emit: (event: string, payload: unknown) => emitted.push({ room, event, payload }),
+      emit: (event: string, payload: unknown) =>
+        emitted.push({ room, event, payload }),
     }),
   };
 }
@@ -33,18 +37,29 @@ function build(users: Record<string, any>, assets: Record<string, any> = {}) {
     verify: jest.fn((token: string) => ({ sub: token.replace('tok-', '') })),
   };
   const config: any = { get: jest.fn((_k: string, d?: string) => d) };
-  const userRepo: any = { findOne: jest.fn(({ where: { id } }) => Promise.resolve(users[id] ?? null)) };
-  const assetRepo: any = { findOne: jest.fn(({ where: { id } }) => Promise.resolve(assets[id] ?? null)) };
+  const userRepo: any = {
+    findOne: jest.fn(({ where: { id } }) => Promise.resolve(users[id] ?? null)),
+  };
+  const assetRepo: any = {
+    findOne: jest.fn(({ where: { id } }) =>
+      Promise.resolve(assets[id] ?? null),
+    ),
+  };
   const gateway = new EventsGateway(config, jwt, userRepo, assetRepo);
   gateway.server = fakeServer() as any;
-  return { gateway, server: gateway.server as any as ReturnType<typeof fakeServer> };
+  return {
+    gateway,
+    server: gateway.server as any as ReturnType<typeof fakeServer>,
+  };
 }
 
 const clientOf = (s: FakeSocket) => s as any;
 
 describe('EventsGateway rooms', () => {
   it('joins the user room and the department room on connect', async () => {
-    const { gateway } = build({ u1: { id: 'u1', departmentId: 'D', role: UserRole.EMPLOYEE } });
+    const { gateway } = build({
+      u1: { id: 'u1', departmentId: 'D', role: UserRole.EMPLOYEE },
+    });
     const s = socket('u1');
     await gateway.handleConnection(clientOf(s));
     expect([...s.rooms].sort()).toEqual(['department:D', 'user:u1']);
@@ -60,12 +75,16 @@ describe('EventsGateway rooms', () => {
   it('rejects a connection without a token', async () => {
     const { gateway } = build({});
     const s = socket();
-    await expect(gateway.handleConnection(clientOf(s))).rejects.toThrow(WsException);
+    await expect(gateway.handleConnection(clientOf(s))).rejects.toThrow(
+      WsException,
+    );
     expect(s.disconnect).toHaveBeenCalledWith(true);
   });
 
   it('delivers an asset status change to a connected client in the same department', async () => {
-    const { gateway, server } = build({ u1: { id: 'u1', departmentId: 'D', role: UserRole.EMPLOYEE } });
+    const { gateway, server } = build({
+      u1: { id: 'u1', departmentId: 'D', role: UserRole.EMPLOYEE },
+    });
     const inD = socket('u1');
     await gateway.handleConnection(clientOf(inD));
 
@@ -76,7 +95,9 @@ describe('EventsGateway rooms', () => {
       newStatus: 'IN_MAINTENANCE',
     });
 
-    const rooms = server.emitted.filter((e) => e.event === 'asset.status_changed').map((e) => e.room);
+    const rooms = server.emitted
+      .filter((e) => e.event === 'asset.status_changed')
+      .map((e) => e.room);
     expect(rooms).toContain('department:D');
     // The room the event went to is one the client is actually in.
     expect(inD.rooms.has('department:D')).toBe(true);
@@ -91,7 +112,10 @@ describe('EventsGateway rooms', () => {
       title: 'Service',
       scheduledDate: '2026-01-01',
     });
-    expect(server.emitted.map((e) => e.room)).toEqual(['department:D', 'asset:a1']);
+    expect(server.emitted.map((e) => e.room)).toEqual([
+      'department:D',
+      'asset:a1',
+    ]);
   });
 });
 
@@ -115,13 +139,19 @@ describe('EventsGateway asset subscriptions', () => {
 
   it('lets someone in the asset department subscribe, and then receive its events', async () => {
     const { gateway, server, s } = await connected('emp');
-    await expect(gateway.subscribeAsset(clientOf(s), { assetId: 'a1' })).resolves.toEqual({
+    await expect(
+      gateway.subscribeAsset(clientOf(s), { assetId: 'a1' }),
+    ).resolves.toEqual({
       event: 'subscribed',
       data: { assetId: 'a1' },
     });
     expect(s.rooms.has('asset:a1')).toBe(true);
 
-    gateway.emitAssetStatusChanged({ assetId: 'a1', previousStatus: 'AVAILABLE', newStatus: 'ASSIGNED' });
+    gateway.emitAssetStatusChanged({
+      assetId: 'a1',
+      previousStatus: 'AVAILABLE',
+      newStatus: 'ASSIGNED',
+    });
     expect(server.emitted.map((e) => e.room)).toContain('asset:a1');
   });
 
@@ -139,18 +169,20 @@ describe('EventsGateway asset subscriptions', () => {
 
   it('refuses an unrelated employee', async () => {
     const { gateway, s } = await connected('other');
-    await expect(gateway.subscribeAsset(clientOf(s), { assetId: 'a1' })).rejects.toThrow(
-      'Not allowed to watch this asset',
-    );
+    await expect(
+      gateway.subscribeAsset(clientOf(s), { assetId: 'a1' }),
+    ).rejects.toThrow('Not allowed to watch this asset');
     expect(s.rooms.has('asset:a1')).toBe(false);
   });
 
   it('rejects a missing asset id and an unknown asset', async () => {
     const { gateway, s } = await connected('mgr');
-    await expect(gateway.subscribeAsset(clientOf(s), {})).rejects.toThrow('assetId is required');
-    await expect(gateway.subscribeAsset(clientOf(s), { assetId: 'nope' })).rejects.toThrow(
-      'Asset not found',
+    await expect(gateway.subscribeAsset(clientOf(s), {})).rejects.toThrow(
+      'assetId is required',
     );
+    await expect(
+      gateway.subscribeAsset(clientOf(s), { assetId: 'nope' }),
+    ).rejects.toThrow('Asset not found');
   });
 
   it('unsubscribe leaves the asset room', async () => {

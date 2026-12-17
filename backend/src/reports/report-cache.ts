@@ -29,7 +29,9 @@ export function buildReportCacheKey(
 export class ReportCache<T> {
   private readonly entries = new Map<string, CacheEntry<T>>();
 
-  constructor(private readonly ttlSeconds: number = DEFAULT_REPORT_TTL_SECONDS) {}
+  constructor(
+    private readonly ttlSeconds: number = DEFAULT_REPORT_TTL_SECONDS,
+  ) {}
 
   private isFresh(entry: CacheEntry<T>, now: number): boolean {
     return (now - entry.storedAt) / 1000 < this.ttlSeconds;

@@ -60,7 +60,11 @@ export class NotificationsService {
   }
 
   async unreadCount(userId: string) {
-    return { count: await this.notificationRepo.count({ where: { userId, isRead: false } }) };
+    return {
+      count: await this.notificationRepo.count({
+        where: { userId, isRead: false },
+      }),
+    };
   }
 
   /** Marks one of the caller's notifications read; 404 if it isn't theirs. */

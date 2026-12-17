@@ -16,7 +16,8 @@ function setup(status = 'PENDING') {
   const asset: any = { id: 'a1', status: 'AVAILABLE', departmentId: 'd1' };
   const manager = {
     update: jest.fn(async (entity, where, changes) => {
-      if (entity !== AssetTransfer || transfer.status !== where.status) return { affected: 0 };
+      if (entity !== AssetTransfer || transfer.status !== where.status)
+        return { affected: 0 };
       Object.assign(transfer, changes);
       return { affected: 1 };
     }),
@@ -41,15 +42,23 @@ function setup(status = 'PENDING') {
 }
 
 describe('transfer workflow', () => {
-  it.each(['approve', 'reject', 'complete'] as const)('%s needs ADMIN or MANAGER', (name) => {
-    const handler = TransfersController.prototype[name];
-    expect(Reflect.getMetadata('__guards__', handler)).toContain(RolesGuard);
-    expect(Reflect.getMetadata('roles', handler)).toEqual(['ADMIN', 'MANAGER']);
-  });
+  it.each(['approve', 'reject', 'complete'] as const)(
+    '%s needs ADMIN or MANAGER',
+    (name) => {
+      const handler = TransfersController.prototype[name];
+      expect(Reflect.getMetadata('__guards__', handler)).toContain(RolesGuard);
+      expect(Reflect.getMetadata('roles', handler)).toEqual([
+        'ADMIN',
+        'MANAGER',
+      ]);
+    },
+  );
 
   it('forbids approving your own request', async () => {
     const { service } = setup();
-    await expect(service.approve('t1', 'requester')).rejects.toThrow(ForbiddenException);
+    await expect(service.approve('t1', 'requester')).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('lets only one of two concurrent approvals win', async () => {
@@ -60,10 +69,14 @@ describe('transfer workflow', () => {
       service.approve('t1', 'm2'),
     ]);
 
-    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
-    expect((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(
-      ConflictException,
-    );
+    expect(results.map((r) => r.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    expect(
+      (results.find((r) => r.status === 'rejected') as PromiseRejectedResult)
+        .reason,
+    ).toBeInstanceOf(ConflictException);
     expect(history.record).toHaveBeenCalledTimes(1);
   });
 
@@ -71,10 +84,14 @@ describe('transfer workflow', () => {
     const { service, asset, history, audit } = setup();
 
     await service.approve('t1', 'm1');
-    expect(asset).toEqual(expect.objectContaining({ status: 'IN_TRANSIT', departmentId: 'd1' }));
+    expect(asset).toEqual(
+      expect.objectContaining({ status: 'IN_TRANSIT', departmentId: 'd1' }),
+    );
 
     await service.complete('t1', 'm1');
-    expect(asset).toEqual(expect.objectContaining({ status: 'AVAILABLE', departmentId: 'd2' }));
+    expect(asset).toEqual(
+      expect.objectContaining({ status: 'AVAILABLE', departmentId: 'd2' }),
+    );
     expect(history.record).toHaveBeenCalledTimes(2);
     expect(audit.logAction).toHaveBeenCalledTimes(2);
   });
@@ -82,9 +99,9 @@ describe('transfer workflow', () => {
   it('lets only the requester or an admin cancel', async () => {
     const { service, transfer } = setup();
 
-    await expect(service.cancel('t1', { id: 'other', role: 'MANAGER' })).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      service.cancel('t1', { id: 'other', role: 'MANAGER' }),
+    ).rejects.toThrow(ForbiddenException);
     await service.cancel('t1', { id: 'requester', role: 'EMPLOYEE' });
     expect(transfer.status).toBe('CANCELLED');
   });

@@ -42,7 +42,11 @@ export function dedupeExpiryAlertPlans(
   const seen = new Set<string>();
   const result: AlertDispatchPlan[] = [];
   for (const plan of plans) {
-    if (alreadySentKeys.has(plan.notificationKey) || seen.has(plan.notificationKey)) continue;
+    if (
+      alreadySentKeys.has(plan.notificationKey) ||
+      seen.has(plan.notificationKey)
+    )
+      continue;
     seen.add(plan.notificationKey);
     result.push(plan);
   }

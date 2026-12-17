@@ -11,7 +11,12 @@ import { toPublicUserRef } from './public-user.dto';
  * (`reservedBy`). None of those payloads may contain a password hash, a refresh
  * token hash or a password-reset token.
  */
-const SECRETS = ['passwordHash', 'refreshTokenHash', 'passwordResetToken', 'passwordResetExpires'];
+const SECRETS = [
+  'passwordHash',
+  'refreshTokenHash',
+  'passwordResetToken',
+  'passwordResetExpires',
+];
 
 function fullUser(): User {
   return Object.assign(new User(), {
@@ -91,7 +96,9 @@ describe('asset detail', () => {
   });
 
   it('keeps assignedTo null for an unassigned asset', async () => {
-    const repo = { findOne: jest.fn().mockResolvedValue({ id: 'a1', assignedTo: null }) };
+    const repo = {
+      findOne: jest.fn().mockResolvedValue({ id: 'a1', assignedTo: null }),
+    };
     const service = new AssetsService(
       repo as never,
       {} as never,
@@ -108,10 +115,19 @@ describe('asset detail', () => {
 describe('asset history', () => {
   it('returns performedBy as a public user ref only', async () => {
     const qb: Record<string, jest.Mock> = {};
-    for (const m of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy', 'addOrderBy', 'skip', 'take']) {
+    for (const m of [
+      'leftJoinAndSelect',
+      'where',
+      'andWhere',
+      'orderBy',
+      'addOrderBy',
+      'skip',
+      'take',
+    ]) {
       qb[m] = jest.fn(() => qb);
     }
-    qb.getManyAndCount = jest.fn().mockResolvedValue([[
+    qb.getManyAndCount = jest.fn().mockResolvedValue([
+      [
         {
           id: 'h1',
           assetId: 'a1',
@@ -119,8 +135,15 @@ describe('asset history', () => {
           performedBy: fullUser(),
           createdAt: new Date(),
         },
-        { id: 'h2', assetId: 'a1', description: 'System event', performedBy: null },
-      ], 2]);
+        {
+          id: 'h2',
+          assetId: 'a1',
+          description: 'System event',
+          performedBy: null,
+        },
+      ],
+      2,
+    ]);
     const repo = { createQueryBuilder: jest.fn(() => qb) };
     const service = new AssetHistoryService(repo as never);
 
@@ -140,12 +163,22 @@ describe('asset history', () => {
 describe('reservations', () => {
   it('selects only the public columns of the reserving user', async () => {
     const qb: Record<string, jest.Mock> = {};
-    for (const m of ['leftJoinAndSelect', 'leftJoin', 'addSelect', 'andWhere', 'orderBy']) {
+    for (const m of [
+      'leftJoinAndSelect',
+      'leftJoin',
+      'addSelect',
+      'andWhere',
+      'orderBy',
+    ]) {
       qb[m] = jest.fn(() => qb);
     }
     qb.getMany = jest.fn().mockResolvedValue([]);
     const repo = { createQueryBuilder: jest.fn(() => qb) };
-    const service = new ReservationsService(repo as never, {} as never, {} as never);
+    const service = new ReservationsService(
+      repo as never,
+      {} as never,
+      {} as never,
+    );
 
     await service.findAll({});
 
@@ -157,6 +190,9 @@ describe('reservations', () => {
       'reservedBy.email',
     ]);
     // The full-entity join must be gone for the user relation.
-    expect(qb.leftJoinAndSelect).not.toHaveBeenCalledWith('r.reservedBy', 'reservedBy');
+    expect(qb.leftJoinAndSelect).not.toHaveBeenCalledWith(
+      'r.reservedBy',
+      'reservedBy',
+    );
   });
 });

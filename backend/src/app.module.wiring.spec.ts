@@ -51,7 +51,10 @@ function identifiers(text: string, suffix: string): string[] {
 const files = walk(SRC).filter((f) => !f.endsWith('.spec.ts'));
 const moduleFiles = files.filter((f) => f.endsWith('.module.ts'));
 
-const modules = new Map<string, { file: string; imports: string[]; controllers: string[] }>();
+const modules = new Map<
+  string,
+  { file: string; imports: string[]; controllers: string[] }
+>();
 for (const file of moduleFiles) {
   const source = readFileSync(file, 'utf8');
   const name = /export class (\w+Module)\b/.exec(source)?.[1];
@@ -131,7 +134,10 @@ describe('CommonModule serialization', () => {
     const providers: { provide?: unknown; useClass?: unknown }[] =
       Reflect.getMetadata('providers', CommonModule);
     const interceptors = providers
-      .filter((p) => typeof p.provide === 'string' && p.provide.includes('INTERCEPTOR'))
+      .filter(
+        (p) =>
+          typeof p.provide === 'string' && p.provide.includes('INTERCEPTOR'),
+      )
       .map((p) => p.useClass);
 
     expect(interceptors).toContain(ClassSerializerInterceptor);

@@ -3,11 +3,21 @@ import { AssetHistoryService } from './asset-history.service';
 describe('AssetHistoryService paging', () => {
   it('asks the database for one page', async () => {
     const qb: Record<string, jest.Mock> = {};
-    for (const m of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy', 'addOrderBy', 'skip', 'take']) {
+    for (const m of [
+      'leftJoinAndSelect',
+      'where',
+      'andWhere',
+      'orderBy',
+      'addOrderBy',
+      'skip',
+      'take',
+    ]) {
       qb[m] = jest.fn(() => qb);
     }
     qb.getManyAndCount = jest.fn().mockResolvedValue([[], 45]);
-    const service = new AssetHistoryService({ createQueryBuilder: () => qb } as never);
+    const service = new AssetHistoryService({
+      createQueryBuilder: () => qb,
+    } as never);
 
     const result = await service.findByAsset('a1', { search: 'moved' }, 3, 20);
 

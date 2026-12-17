@@ -8,7 +8,10 @@ import { DepartmentsController } from './departments.controller';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Department, Asset, User]), AuditLogsModule],
+  imports: [
+    TypeOrmModule.forFeature([Department, Asset, User]),
+    AuditLogsModule,
+  ],
   providers: [DepartmentsService],
   controllers: [DepartmentsController],
   exports: [DepartmentsService],

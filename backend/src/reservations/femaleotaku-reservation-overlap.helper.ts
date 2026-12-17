@@ -22,7 +22,8 @@ export function hasReservationOverlap(
 ): boolean {
   const start = toMs(candidate.startsAt);
   const end = toMs(candidate.endsAt);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return false;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end)
+    return false;
   return existing.some((r) => {
     if (r.assetId !== candidate.assetId) return false;
     if (r.status !== 'PENDING' && r.status !== 'CONFIRMED') return false;
@@ -39,5 +40,7 @@ export function reservationOverlapConstraintSql(): string {
 export function isReservationOverlapViolation(error: unknown): boolean {
   const code = (error as { code?: string })?.code;
   const msg = String((error as { message?: string })?.message ?? '');
-  return code === '23P01' || /exclusion|overlap|reservations_no_overlap/i.test(msg);
+  return (
+    code === '23P01' || /exclusion|overlap|reservations_no_overlap/i.test(msg)
+  );
 }

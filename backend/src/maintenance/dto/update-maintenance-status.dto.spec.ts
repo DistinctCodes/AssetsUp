@@ -13,7 +13,10 @@ describe('UpdateMaintenanceStatusDto', () => {
     },
   );
 
-  it.each(['done', 'completed', '', undefined, 3])('rejects %p', async (status) => {
-    expect((await check(status)).length).toBeGreaterThan(0);
-  });
+  it.each(['done', 'completed', '', undefined, 3])(
+    'rejects %p',
+    async (status) => {
+      expect((await check(status)).length).toBeGreaterThan(0);
+    },
+  );
 });

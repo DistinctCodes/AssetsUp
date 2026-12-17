@@ -60,9 +60,9 @@ describe('assets list: status filter', () => {
 
   it('rejects an unknown status instead of querying with it', async () => {
     const qb = queryBuilderSpy();
-    await expect(serviceFor(qb).findAll({ status: 'ARCHIVED' })).rejects.toThrow(
-      /Invalid asset status/,
-    );
+    await expect(
+      serviceFor(qb).findAll({ status: 'ARCHIVED' }),
+    ).rejects.toThrow(/Invalid asset status/);
     expect(qb.andWhere).not.toHaveBeenCalled();
   });
 });

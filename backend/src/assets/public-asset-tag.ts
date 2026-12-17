@@ -36,7 +36,8 @@ function hrpExpand(hrp: string): number[] {
 }
 
 function checksum(data: number[]): number[] {
-  const mod = polymod([...hrpExpand(HRP), ...data, 0, 0, 0, 0, 0, 0]) ^ BECH32M_CONST;
+  const mod =
+    polymod([...hrpExpand(HRP), ...data, 0, 0, 0, 0, 0, 0]) ^ BECH32M_CONST;
   return Array.from({ length: 6 }, (_, i) => (mod >>> (5 * (5 - i))) & 31);
 }
 
@@ -62,7 +63,10 @@ export function parsePublicTag(input: string): ParsedPublicTag {
     return { ok: false, reason: 'format' }; // Bech32 forbids mixed case
   }
   const tag = compact.toLowerCase();
-  if (!tag.startsWith(`${HRP}1`) || tag.length !== HRP.length + 1 + DATA_LENGTH + 6) {
+  if (
+    !tag.startsWith(`${HRP}1`) ||
+    tag.length !== HRP.length + 1 + DATA_LENGTH + 6
+  ) {
     return { ok: false, reason: 'format' };
   }
   const body = tag.slice(HRP.length + 1);

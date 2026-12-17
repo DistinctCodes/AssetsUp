@@ -48,7 +48,9 @@ describe('PasswordService', () => {
     );
     // 37 two-byte characters = 74 bytes but only 37 characters.
     await expect(svc.hash('é'.repeat(37))).rejects.toThrow(BadRequestException);
-    await expect(svc.hash('a'.repeat(MAX_PASSWORD_BYTES))).resolves.toBeTruthy();
+    await expect(
+      svc.hash('a'.repeat(MAX_PASSWORD_BYTES)),
+    ).resolves.toBeTruthy();
   });
 
   it('does not match an empty password or hash', async () => {

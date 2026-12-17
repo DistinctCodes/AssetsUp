@@ -15,6 +15,8 @@ export class AddAssetPublicTag1760200000000 implements MigrationInterface {
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query('DROP INDEX IF EXISTS "IDX_assets_publicTag"');
-    await queryRunner.query('ALTER TABLE "assets" DROP COLUMN IF EXISTS "publicTag"');
+    await queryRunner.query(
+      'ALTER TABLE "assets" DROP COLUMN IF EXISTS "publicTag"',
+    );
   }
 }

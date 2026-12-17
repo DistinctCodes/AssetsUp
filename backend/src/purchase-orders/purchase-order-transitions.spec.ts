@@ -77,7 +77,9 @@ describe('purchase-order-transitions', () => {
   });
 
   it('lists the allowed next steps in the error message', () => {
-    expect(() => assertTransition('DRAFT', 'RECEIVED')).toThrow(/Allowed: SUBMITTED, CANCELLED/);
+    expect(() => assertTransition('DRAFT', 'RECEIVED')).toThrow(
+      /Allowed: SUBMITTED, CANCELLED/,
+    );
   });
 
   it('describes a terminal source without suggesting next steps', () => {

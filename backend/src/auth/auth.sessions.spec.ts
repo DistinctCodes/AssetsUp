@@ -26,8 +26,13 @@ function build(found: any) {
     verify: jest.fn(),
     decode: jest.fn(),
   };
-  const config: any = { get: jest.fn((_k: string, d?: string) => d ?? 'secret') };
-  const passwords: any = { compare: jest.fn().mockResolvedValue(true), hash: jest.fn() };
+  const config: any = {
+    get: jest.fn((_k: string, d?: string) => d ?? 'secret'),
+  };
+  const passwords: any = {
+    compare: jest.fn().mockResolvedValue(true),
+    hash: jest.fn(),
+  };
   const service = new AuthService(users, jwt, config, undefined, passwords);
   return { service, users, jwt };
 }
@@ -41,9 +46,9 @@ describe('AuthService.login', () => {
 
   it('rejects a deactivated user and issues no tokens', async () => {
     const { service, users } = build(user({ isActive: false }));
-    await expect(service.login({ email: 'a@b.com', password: 'pw' })).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(
+      service.login({ email: 'a@b.com', password: 'pw' }),
+    ).rejects.toThrow(UnauthorizedException);
     expect(users.setRefreshTokenHash).not.toHaveBeenCalled();
     expect(users.setLastLogin).not.toHaveBeenCalled();
   });
@@ -51,9 +56,9 @@ describe('AuthService.login', () => {
   it('does not reveal the account status when the password is wrong', async () => {
     const { service } = build(user({ isActive: false }));
     (service as any).passwords.compare.mockResolvedValue(false);
-    await expect(service.login({ email: 'a@b.com', password: 'bad' })).rejects.toThrow(
-      'Invalid credentials',
-    );
+    await expect(
+      service.login({ email: 'a@b.com', password: 'bad' }),
+    ).rejects.toThrow('Invalid credentials');
   });
 });
 
@@ -62,9 +67,7 @@ describe('AuthService.refreshToken', () => {
     const { service, users, jwt } = build(user({ isActive: false }));
     jwt.verify.mockReturnValue({ sub: 'u-1', jti: 'j-1', exp: 9999999999 });
 
-    await expect(service.refreshToken('token')).rejects.toThrow(
-      /deactivated/,
-    );
+    await expect(service.refreshToken('token')).rejects.toThrow(/deactivated/);
     expect(users.setRefreshTokenHash).toHaveBeenCalledWith('u-1', null);
   });
 
@@ -86,19 +89,27 @@ describe('AuthService.logout', () => {
     expect(users.setRefreshTokenHash).toHaveBeenCalledWith('u-1', null);
 
     jwt.verify.mockReturnValue({ sub: 'u-1', jti: 'j-1', exp: 9999999999 });
-    await expect(service.refreshToken('refresh-token')).rejects.toThrow(/revoked/);
+    await expect(service.refreshToken('refresh-token')).rejects.toThrow(
+      /revoked/,
+    );
   });
 
-  it("ignores a refresh token that belongs to someone else", async () => {
+  it('ignores a refresh token that belongs to someone else', async () => {
     const { service, jwt } = build(user());
-    jwt.decode.mockReturnValue({ sub: 'someone-else', jti: 'j-9', exp: 9999999999 });
+    jwt.decode.mockReturnValue({
+      sub: 'someone-else',
+      jti: 'j-9',
+      exp: 9999999999,
+    });
     await service.logout('u-1', 'their-token');
     expect((service as any).revokedRefreshTokenJtis.has('j-9')).toBe(false);
   });
 
   it('still logs out without a refresh token', async () => {
     const { service, users } = build(user());
-    await expect(service.logout('u-1')).resolves.toEqual({ message: 'Logged out successfully' });
+    await expect(service.logout('u-1')).resolves.toEqual({
+      message: 'Logged out successfully',
+    });
     expect(users.setRefreshTokenHash).toHaveBeenCalledWith('u-1', null);
   });
 });

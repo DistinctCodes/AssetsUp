@@ -5,7 +5,8 @@ import { TransferStatus } from '../entities/asset-transfer.entity';
 
 export class ListTransfersQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
-    description: 'Only transfers requested by this user id; `me` means the caller',
+    description:
+      'Only transfers requested by this user id; `me` means the caller',
   })
   @IsOptional()
   @IsString()

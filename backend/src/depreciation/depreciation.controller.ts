@@ -1,10 +1,4 @@
-import {
-  Controller,
-  Get,
-  Param,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -22,7 +16,9 @@ export class DepreciationController {
   constructor(private readonly depreciationService: DepreciationService) {}
 
   @Get('assets/:id/depreciation')
-  @ApiOperation({ summary: 'Get depreciation schedule and book value for an asset' })
+  @ApiOperation({
+    summary: 'Get depreciation schedule and book value for an asset',
+  })
   @ApiResponse({ status: 200, description: 'Asset depreciation details' })
   @ApiResponse({ status: 404, description: 'Asset not found' })
   getAssetDepreciation(@Param('id') id: string) {

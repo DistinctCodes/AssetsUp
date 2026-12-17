@@ -89,7 +89,9 @@ export class CategoriesService {
       );
     }
 
-    const assetCount = await this.assetRepo.count({ where: { categoryId: id } });
+    const assetCount = await this.assetRepo.count({
+      where: { categoryId: id },
+    });
     if (assetCount > 0) {
       throw new ConflictException(
         `This category still has ${assetCount} asset(s) assigned to it. Reassign them before deleting.`,

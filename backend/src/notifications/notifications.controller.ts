@@ -56,10 +56,7 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Mark one of my notifications as read' })
   @ApiResponse({ status: 200, description: 'Updated notification' })
   @ApiResponse({ status: 404, description: 'Not found (or not yours)' })
-  read(
-    @Param('id', ParseUUIDPipe) id: string,
-    @GetUser('id') userId: string,
-  ) {
+  read(@Param('id', ParseUUIDPipe) id: string, @GetUser('id') userId: string) {
     return this.notifications.markOwnAsRead(id, userId);
   }
 

@@ -7,8 +7,14 @@ import {
 
 describe('buildReportCacheKey', () => {
   it('is stable regardless of parameter order', () => {
-    const a = buildReportCacheKey('depreciation', { from: '2026-01-01', to: '2026-12-31' });
-    const b = buildReportCacheKey('depreciation', { to: '2026-12-31', from: '2026-01-01' });
+    const a = buildReportCacheKey('depreciation', {
+      from: '2026-01-01',
+      to: '2026-12-31',
+    });
+    const b = buildReportCacheKey('depreciation', {
+      to: '2026-12-31',
+      from: '2026-01-01',
+    });
     expect(a).toBe(b);
   });
 
@@ -19,7 +25,9 @@ describe('buildReportCacheKey', () => {
   });
 
   it('distinguishes different reports', () => {
-    expect(buildReportCacheKey('depreciation')).not.toBe(buildReportCacheKey('inventory'));
+    expect(buildReportCacheKey('depreciation')).not.toBe(
+      buildReportCacheKey('inventory'),
+    );
   });
 
   it('includes the report name', () => {
@@ -27,8 +35,12 @@ describe('buildReportCacheKey', () => {
   });
 
   it('ignores undefined values but keeps null', () => {
-    expect(buildReportCacheKey('r', { a: undefined })).toBe(buildReportCacheKey('r', {}));
-    expect(buildReportCacheKey('r', { a: null })).not.toBe(buildReportCacheKey('r', {}));
+    expect(buildReportCacheKey('r', { a: undefined })).toBe(
+      buildReportCacheKey('r', {}),
+    );
+    expect(buildReportCacheKey('r', { a: null })).not.toBe(
+      buildReportCacheKey('r', {}),
+    );
   });
 
   it('serialises nested values deterministically', () => {

@@ -11,7 +11,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Reservation } from './entities/reservation.entity';
 import { Asset } from '../assets/entities/asset.entity';
-import { User } from '../users/entities/user.entity';
 
 @Injectable()
 export class ReservationsService {
@@ -155,8 +154,7 @@ export class ReservationsService {
     }
 
     const isOwner = reservation.reservedByUserId === userId;
-    const canCancel =
-      isOwner || role === 'ADMIN' || role === 'MANAGER';
+    const canCancel = isOwner || role === 'ADMIN' || role === 'MANAGER';
 
     if (!canCancel) {
       throw new ForbiddenException(
@@ -185,7 +183,9 @@ export class ReservationsService {
 
   async confirm(id: string, role: string): Promise<Reservation> {
     if (role !== 'ADMIN' && role !== 'MANAGER') {
-      throw new ForbiddenException('Only managers or admins can confirm reservations');
+      throw new ForbiddenException(
+        'Only managers or admins can confirm reservations',
+      );
     }
 
     const reservation = await this.reservationRepo.findOneBy({ id });

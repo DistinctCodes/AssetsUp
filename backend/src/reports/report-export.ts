@@ -29,8 +29,13 @@ export function escapeCsvValue(value: unknown): string {
   return NEEDS_QUOTING.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function toCsv<T>(rows: ReadonlyArray<T>, columns: ReadonlyArray<ExportColumn<T>>): string {
-  const header = columns.map((column) => escapeCsvValue(column.header)).join(',');
+export function toCsv<T>(
+  rows: ReadonlyArray<T>,
+  columns: ReadonlyArray<ExportColumn<T>>,
+): string {
+  const header = columns
+    .map((column) => escapeCsvValue(column.header))
+    .join(',');
   const body = rows.map((row) =>
     columns.map((column) => escapeCsvValue(row?.[column.key])).join(','),
   );

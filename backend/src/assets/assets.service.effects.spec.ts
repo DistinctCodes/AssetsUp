@@ -12,7 +12,11 @@ import { AuditAction } from '../audit-logs/entities/audit-log.entity';
  * after the transaction commits.
  */
 describe('AssetsService side effects', () => {
-  const manager = { findOne: jest.fn(), save: jest.fn(), softRemove: jest.fn() };
+  const manager = {
+    findOne: jest.fn(),
+    save: jest.fn(),
+    softRemove: jest.fn(),
+  };
   const dataSource = { transaction: jest.fn() };
   const repo = { findOne: jest.fn() };
   const audit = { logAction: jest.fn() };
@@ -21,17 +25,26 @@ describe('AssetsService side effects', () => {
   const lifecycle = new AssetLifecycleService();
 
   let service: AssetsService;
-  let asset: { id: string; status: string; departmentId?: string; assignedToUserId?: string | null };
+  let asset: {
+    id: string;
+    status: string;
+    departmentId?: string;
+    assignedToUserId?: string | null;
+  };
 
   /** Runs the transaction callback like TypeORM does, returning its result. */
   const commit = () =>
-    dataSource.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
+    dataSource.transaction.mockImplementation((cb: (m: unknown) => unknown) =>
+      cb(manager),
+    );
   /** Runs the callback, then fails the way a later statement would: a rollback. */
   const rollback = () =>
-    dataSource.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => {
-      await cb(manager);
-      throw new Error('commit failed');
-    });
+    dataSource.transaction.mockImplementation(
+      async (cb: (m: unknown) => unknown) => {
+        await cb(manager);
+        throw new Error('commit failed');
+      },
+    );
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -93,11 +106,13 @@ describe('AssetsService side effects', () => {
 
     it('emits the event only after the transaction committed', async () => {
       const order: string[] = [];
-      dataSource.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => {
-        const result = await cb(manager);
-        order.push('commit');
-        return result;
-      });
+      dataSource.transaction.mockImplementation(
+        async (cb: (m: unknown) => unknown) => {
+          const result = await cb(manager);
+          order.push('commit');
+          return result;
+        },
+      );
       emitter.emit.mockImplementation(() => order.push('emit'));
 
       await service.updateStatus('a1', { status: 'IN_MAINTENANCE' } as never);
@@ -189,7 +204,10 @@ describe('AssetsService side effects', () => {
     });
 
     it('bulkAssign records a TRANSFERRED history event with the manager', async () => {
-      await service.bulkAssign({ ids: ['a1'], userId: 'u9' } as never, 'actor-1');
+      await service.bulkAssign(
+        { ids: ['a1'], userId: 'u9' } as never,
+        'actor-1',
+      );
 
       expect(history.record).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -214,11 +232,14 @@ describe('AssetsService side effects', () => {
     it('records no history and emits nothing for a failed bulk item', async () => {
       manager.findOne.mockResolvedValue(null);
 
-      const result = await service.bulkStatus(
-        { ids: ['missing'], status: AssetStatus.IN_MAINTENANCE } as never,
-      );
+      const result = await service.bulkStatus({
+        ids: ['missing'],
+        status: AssetStatus.IN_MAINTENANCE,
+      } as never);
 
-      expect(result.failed).toEqual([{ id: 'missing', reason: 'Asset not found' }]);
+      expect(result.failed).toEqual([
+        { id: 'missing', reason: 'Asset not found' },
+      ]);
       expect(history.record).not.toHaveBeenCalled();
       expect(emitter.emit).not.toHaveBeenCalled();
     });
@@ -227,7 +248,10 @@ describe('AssetsService side effects', () => {
       rollback();
 
       await expect(
-        service.bulkStatus({ ids: ['a1'], status: AssetStatus.IN_MAINTENANCE } as never),
+        service.bulkStatus({
+          ids: ['a1'],
+          status: AssetStatus.IN_MAINTENANCE,
+        } as never),
       ).rejects.toThrow('commit failed');
 
       expect(emitter.emit).not.toHaveBeenCalled();

@@ -11,7 +11,11 @@ import {
 describe('transfer workflow', () => {
   it('starts every transfer pending', () => {
     expect(isPending('PENDING')).toBe(true);
-    expect(allowedTransitions('PENDING')).toEqual(['APPROVED', 'REJECTED', 'CANCELLED']);
+    expect(allowedTransitions('PENDING')).toEqual([
+      'APPROVED',
+      'REJECTED',
+      'CANCELLED',
+    ]);
     expect(TRANSFER_STATUSES[0]).toBe('PENDING');
   });
 
@@ -28,12 +32,18 @@ describe('transfer workflow', () => {
   });
 
   it('never applies the same step twice', () => {
-    expect(() => assertTransition('APPROVED', 'APPROVED')).toThrow(/already APPROVED/i);
-    expect(() => assertTransition('COMPLETED', 'COMPLETED')).toThrow(/already COMPLETED/i);
+    expect(() => assertTransition('APPROVED', 'APPROVED')).toThrow(
+      /already APPROVED/i,
+    );
+    expect(() => assertTransition('COMPLETED', 'COMPLETED')).toThrow(
+      /already COMPLETED/i,
+    );
   });
 
   it('reports a clear reason for an illegal step', () => {
-    expect(() => assertTransition('REJECTED', 'COMPLETED')).toThrow(/Transfer is REJECTED and is final/);
+    expect(() => assertTransition('REJECTED', 'COMPLETED')).toThrow(
+      /Transfer is REJECTED and is final/,
+    );
     expect(() => assertTransition('PENDING', 'COMPLETED')).toThrow(
       /Allowed: APPROVED, REJECTED, CANCELLED/,
     );
@@ -57,7 +67,9 @@ describe('evaluateApproval', () => {
       approverUserId: 'user-a',
     });
     expect(decision.allowed).toBe(false);
-    expect(decision.reason).toContain('cannot be approved by the requesting user');
+    expect(decision.reason).toContain(
+      'cannot be approved by the requesting user',
+    );
   });
 
   it('requires an approver', () => {

@@ -96,8 +96,7 @@ export class SorobanService implements OnModuleInit {
         ledger: 0,
       };
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : String(error);
+      const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`registerAsset failed: ${message}`);
       return { success: false, error: message };
     }
@@ -114,8 +113,7 @@ export class SorobanService implements OnModuleInit {
       // TODO: Implement actual Soroban contract read
       return { success: true, data: null };
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : String(error);
+      const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`getAsset failed: ${message}`);
       return { success: false, error: message };
     }

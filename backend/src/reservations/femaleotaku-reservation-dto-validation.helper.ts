@@ -10,21 +10,37 @@ export interface ValidationError {
   message: string;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function validateCreateReservationInput(input: Partial<CreateReservationInput>): ValidationError[] {
+export function validateCreateReservationInput(
+  input: Partial<CreateReservationInput>,
+): ValidationError[] {
   const errors: ValidationError[] = [];
   if (!input.assetId || !UUID_RE.test(input.assetId)) {
     errors.push({ field: 'assetId', message: 'assetId must be a valid UUID' });
   }
   if (!input.startsAt || Number.isNaN(Date.parse(input.startsAt))) {
-    errors.push({ field: 'startsAt', message: 'startsAt must be a valid ISO8601 date' });
+    errors.push({
+      field: 'startsAt',
+      message: 'startsAt must be a valid ISO8601 date',
+    });
   }
   if (!input.endsAt || Number.isNaN(Date.parse(input.endsAt))) {
-    errors.push({ field: 'endsAt', message: 'endsAt must be a valid ISO8601 date' });
+    errors.push({
+      field: 'endsAt',
+      message: 'endsAt must be a valid ISO8601 date',
+    });
   }
-  if (input.purpose !== undefined && input.purpose !== null && String(input.purpose).length > 500) {
-    errors.push({ field: 'purpose', message: 'purpose must be at most 500 characters' });
+  if (
+    input.purpose !== undefined &&
+    input.purpose !== null &&
+    String(input.purpose).length > 500
+  ) {
+    errors.push({
+      field: 'purpose',
+      message: 'purpose must be at most 500 characters',
+    });
   }
   return errors;
 }

@@ -21,7 +21,11 @@ describe('kike-global-search-query.helper', () => {
   });
 
   it('returns empty arrays for blank queries', () => {
-    const results = buildSearchResults('  ', ['assets'], { assets: [{ id: 'a1', name: 'X' }], users: [], documents: [] });
+    const results = buildSearchResults('  ', ['assets'], {
+      assets: [{ id: 'a1', name: 'X' }],
+      users: [],
+      documents: [],
+    });
     expect(results.results.assets).toEqual([]);
   });
 });

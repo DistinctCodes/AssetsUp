@@ -18,7 +18,9 @@ describe('list-query helpers', () => {
       column: 'name',
       order: 'ASC',
     });
-    expect(resolveSort('id; DROP TABLE x', 'ASC', allowed, 'createdAt')).toEqual({
+    expect(
+      resolveSort('id; DROP TABLE x', 'ASC', allowed, 'createdAt'),
+    ).toEqual({
       column: 'createdAt',
       order: 'ASC',
     });

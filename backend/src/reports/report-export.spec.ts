@@ -60,7 +60,9 @@ describe('sanitizeFilename', () => {
 describe('toCsv', () => {
   it('writes a header and one line per row', () => {
     expect(toCsv(ROWS, COLUMNS)).toBe(
-      ['Asset,Amount,Note', 'Laptop,1500,ok', '"Desk, chair",250.5,'].join('\n'),
+      ['Asset,Amount,Note', 'Laptop,1500,ok', '"Desk, chair",250.5,'].join(
+        '\n',
+      ),
     );
   });
 
@@ -69,13 +71,20 @@ describe('toCsv', () => {
   });
 
   it('renders missing values as empty fields', () => {
-    expect(toCsv([{ name: 'X' } as Row], COLUMNS)).toBe('Asset,Amount,Note\nX,,');
+    expect(toCsv([{ name: 'X' } as Row], COLUMNS)).toBe(
+      'Asset,Amount,Note\nX,,',
+    );
   });
 });
 
 describe('buildCsvExport', () => {
   it('returns a dated filename and the csv content type', () => {
-    const file = buildCsvExport('Depreciation Report', ROWS, COLUMNS, new Date('2026-01-05T10:00:00.000Z'));
+    const file = buildCsvExport(
+      'Depreciation Report',
+      ROWS,
+      COLUMNS,
+      new Date('2026-01-05T10:00:00.000Z'),
+    );
     expect(file.filename).toBe('depreciation-report-2026-01-05.csv');
     expect(file.contentType).toBe(CSV_CONTENT_TYPE);
     expect(file.body).toContain('Asset,Amount,Note');

@@ -28,7 +28,9 @@ export function validateEnv(
 
   for (const key of REQUIRED_ENV_VARS) {
     if (String(config[key]).length < MIN_SECRET_LENGTH) {
-      throw new Error(`${key} must be at least ${MIN_SECRET_LENGTH} characters`);
+      throw new Error(
+        `${key} must be at least ${MIN_SECRET_LENGTH} characters`,
+      );
     }
   }
 

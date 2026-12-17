@@ -16,7 +16,9 @@ export interface VerifyWebhookOptions {
 }
 
 function digest(secret: string, timestamp: string, payload: string): string {
-  return createHmac('sha256', secret).update(`${timestamp}.${payload}`, 'utf8').digest('hex');
+  return createHmac('sha256', secret)
+    .update(`${timestamp}.${payload}`, 'utf8')
+    .digest('hex');
 }
 
 export function signWebhookDelivery(
@@ -24,8 +26,10 @@ export function signWebhookDelivery(
   secret: string,
   timestampMs: number = Date.now(),
 ): SignedWebhookHeaders {
-  if (typeof payload !== 'string') throw new TypeError('payload must be a string');
-  if (typeof secret !== 'string' || secret.length === 0) throw new TypeError('secret is required');
+  if (typeof payload !== 'string')
+    throw new TypeError('payload must be a string');
+  if (typeof secret !== 'string' || secret.length === 0)
+    throw new TypeError('secret is required');
   const timestamp = String(Math.floor(timestampMs / 1000));
   return {
     [IBINOLA_WEBHOOK_SIGNATURE_HEADER]: `${IBINOLA_WEBHOOK_SIGNATURE_PREFIX}${digest(secret, timestamp, payload)}`,
@@ -40,21 +44,35 @@ export function verifyWebhookDelivery(
   secret: string,
   options: VerifyWebhookOptions = {},
 ): boolean {
-  if (typeof payload !== 'string' || typeof secret !== 'string' || secret.length === 0) return false;
-  if (typeof signatureHeader !== 'string' || typeof timestampHeader !== 'string') return false;
-  if (!signatureHeader.startsWith(IBINOLA_WEBHOOK_SIGNATURE_PREFIX)) return false;
+  if (
+    typeof payload !== 'string' ||
+    typeof secret !== 'string' ||
+    secret.length === 0
+  )
+    return false;
+  if (
+    typeof signatureHeader !== 'string' ||
+    typeof timestampHeader !== 'string'
+  )
+    return false;
+  if (!signatureHeader.startsWith(IBINOLA_WEBHOOK_SIGNATURE_PREFIX))
+    return false;
 
   const timestamp = Number(timestampHeader);
   if (!Number.isFinite(timestamp)) return false;
 
   const nowMs = options.nowMs ?? Date.now();
-  const tolerance = options.toleranceSeconds ?? DEFAULT_WEBHOOK_TOLERANCE_SECONDS;
+  const tolerance =
+    options.toleranceSeconds ?? DEFAULT_WEBHOOK_TOLERANCE_SECONDS;
   if (Math.abs(Math.floor(nowMs / 1000) - timestamp) > tolerance) return false;
 
-  const provided = signatureHeader.slice(IBINOLA_WEBHOOK_SIGNATURE_PREFIX.length);
+  const provided = signatureHeader.slice(
+    IBINOLA_WEBHOOK_SIGNATURE_PREFIX.length,
+  );
   const expected = digest(secret, timestampHeader, payload);
   const providedBuf = Buffer.from(provided, 'hex');
   const expectedBuf = Buffer.from(expected, 'hex');
-  if (providedBuf.length !== expectedBuf.length || providedBuf.length === 0) return false;
+  if (providedBuf.length !== expectedBuf.length || providedBuf.length === 0)
+    return false;
   return timingSafeEqual(providedBuf, expectedBuf);
 }

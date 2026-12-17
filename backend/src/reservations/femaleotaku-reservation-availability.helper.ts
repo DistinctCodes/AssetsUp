@@ -1,4 +1,8 @@
-export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
+export type ReservationStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'CANCELLED'
+  | 'COMPLETED';
 
 export interface ReservationWindow {
   id?: string;
@@ -28,11 +32,15 @@ function toDate(value: string | Date): Date {
   return d;
 }
 
-export function parseAvailabilityQuery(query: Partial<AvailabilityQuery>): { from: Date; to: Date } {
+export function parseAvailabilityQuery(query: Partial<AvailabilityQuery>): {
+  from: Date;
+  to: Date;
+} {
   if (!query.from || !query.to) throw new Error('from and to are required');
   const from = new Date(query.from);
   const to = new Date(query.to);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) throw new Error('Invalid from/to date');
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()))
+    throw new Error('Invalid from/to date');
   if (from >= to) throw new Error('from must be before to');
   return { from, to };
 }
@@ -45,7 +53,9 @@ export function getReservationAvailability(
   const busy = reservations
     .filter((r) => r.status === 'PENDING' || r.status === 'CONFIRMED')
     .map((r) => ({ ...r, start: toDate(r.startsAt), end: toDate(r.endsAt) }))
-    .filter((r) => !Number.isNaN(r.start.getTime()) && !Number.isNaN(r.end.getTime()))
+    .filter(
+      (r) => !Number.isNaN(r.start.getTime()) && !Number.isNaN(r.end.getTime()),
+    )
     .filter((r) => r.start < to && r.end > from)
     .map((r) => ({
       startsAt: r.start.toISOString(),

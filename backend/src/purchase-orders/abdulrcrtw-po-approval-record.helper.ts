@@ -18,7 +18,9 @@ export function buildPurchaseOrderApprovalFields(params: {
   };
 }
 
-export function applyPurchaseOrderApproval<T extends { createdByUserId: string }>(
+export function applyPurchaseOrderApproval<
+  T extends { createdByUserId: string },
+>(
   po: T,
   approverUserId: string,
   now?: Date,

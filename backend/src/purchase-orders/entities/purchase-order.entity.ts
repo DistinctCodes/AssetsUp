@@ -65,11 +65,9 @@ export class PurchaseOrder {
   @Column({ nullable: true })
   createdByUserId?: string;
 
-  @OneToMany(
-    () => PurchaseOrderLineItem,
-    (item) => item.purchaseOrderId,
-    { cascade: true },
-  )
+  @OneToMany(() => PurchaseOrderLineItem, (item) => item.purchaseOrderId, {
+    cascade: true,
+  })
   lineItems?: PurchaseOrderLineItem[];
 
   @CreateDateColumn()

@@ -149,7 +149,12 @@ export class UsersService {
    * forgot-password flow, until email delivery is wired up.
    */
   async invite(
-    dto: { email: string; firstName: string; lastName: string; role?: UserRole },
+    dto: {
+      email: string;
+      firstName: string;
+      lastName: string;
+      role?: UserRole;
+    },
     invitedById?: string,
   ) {
     const created = await this.create({

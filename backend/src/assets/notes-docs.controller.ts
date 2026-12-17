@@ -79,7 +79,9 @@ export class NotesDocsController {
 
   @Post('documents')
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: MAX_FILE_SIZE_BYTES, files: 1 } }),
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_FILE_SIZE_BYTES, files: 1 },
+    }),
   )
   @ApiConsumes('multipart/form-data', 'application/json')
   @ApiOperation({ summary: 'Upload a document, or link one by https URL' })
@@ -93,7 +95,9 @@ export class NotesDocsController {
   ) {
     const title = dto.title || dto.name || file?.originalname;
     if (!title || (!file && !dto.fileUrl)) {
-      throw new BadRequestException('Send a file, or a title and an https fileUrl');
+      throw new BadRequestException(
+        'Send a file, or a title and an https fileUrl',
+      );
     }
 
     const id = randomUUID();

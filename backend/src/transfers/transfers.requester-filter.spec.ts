@@ -11,7 +11,12 @@ describe('transfers list filters', () => {
     const repo: any = { findAndCount: jest.fn().mockResolvedValue([[], 0]) };
     const service = new TransfersService(repo, {} as any);
 
-    await service.findAll({ page: 2, limit: 10, requestedByUserId: 'u-1', status: TransferStatus.PENDING });
+    await service.findAll({
+      page: 2,
+      limit: 10,
+      requestedByUserId: 'u-1',
+      status: TransferStatus.PENDING,
+    });
 
     expect(repo.findAndCount).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -31,12 +36,31 @@ describe('transfers list filters', () => {
   it('resolves "me" in the controller', () => {
     const service = { findAll: jest.fn() };
     const controller = new TransfersController(service as any);
-    controller.findAll({ requestedByUserId: 'me', status: TransferStatus.PENDING } as any, { user: { id: 'u-7' } });
-    expect(service.findAll).toHaveBeenCalledWith({ requestedByUserId: 'u-7', status: 'PENDING' });
+    controller.findAll(
+      { requestedByUserId: 'me', status: TransferStatus.PENDING } as any,
+      { user: { id: 'u-7' } },
+    );
+    expect(service.findAll).toHaveBeenCalledWith({
+      requestedByUserId: 'u-7',
+      status: 'PENDING',
+    });
   });
 
   it('validates the query DTO', async () => {
-    expect(await validate(plainToInstance(ListTransfersQueryDto, { status: 'PENDING', requestedByUserId: 'me' }))).toHaveLength(0);
-    expect((await validate(plainToInstance(ListTransfersQueryDto, { status: 'bogus' }))).length).toBeGreaterThan(0);
+    expect(
+      await validate(
+        plainToInstance(ListTransfersQueryDto, {
+          status: 'PENDING',
+          requestedByUserId: 'me',
+        }),
+      ),
+    ).toHaveLength(0);
+    expect(
+      (
+        await validate(
+          plainToInstance(ListTransfersQueryDto, { status: 'bogus' }),
+        )
+      ).length,
+    ).toBeGreaterThan(0);
   });
 });

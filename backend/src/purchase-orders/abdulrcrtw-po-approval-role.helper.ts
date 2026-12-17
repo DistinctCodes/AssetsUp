@@ -11,12 +11,20 @@ export interface PoApprovalRoleDecision {
   reason?: string;
 }
 
-export function canApprovePurchaseOrder(ctx: PoApprovalRoleContext): PoApprovalRoleDecision {
+export function canApprovePurchaseOrder(
+  ctx: PoApprovalRoleContext,
+): PoApprovalRoleDecision {
   if (ctx.approverRole !== 'ADMIN' && ctx.approverRole !== 'MANAGER') {
-    return { allowed: false, reason: 'Only ADMIN or MANAGER may approve purchase orders' };
+    return {
+      allowed: false,
+      reason: 'Only ADMIN or MANAGER may approve purchase orders',
+    };
   }
   if (ctx.creatorUserId === ctx.approverUserId) {
-    return { allowed: false, reason: 'Creator cannot approve their own purchase order' };
+    return {
+      allowed: false,
+      reason: 'Creator cannot approve their own purchase order',
+    };
   }
   return { allowed: true };
 }

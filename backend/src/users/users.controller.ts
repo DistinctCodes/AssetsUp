@@ -16,9 +16,12 @@ import {
   ApiBearerAuth,
   ApiResponse,
 } from '@nestjs/swagger';
-import { ApiEnvelope, ApiErrorEnvelope } from '../common/swagger/api-envelope.decorator';
+import {
+  ApiEnvelope,
+  ApiErrorEnvelope,
+} from '../common/swagger/api-envelope.decorator';
 import { UsersService } from './users.service';
-import { User, UserRole } from './entities/user.entity';
+import { User } from './entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ListUsersQueryDto } from './dto/list-users-query.dto';
 import { GetUser } from '../auth/decorators/get-user.decorator';
@@ -97,7 +100,10 @@ export class UsersController {
   @Roles('ADMIN')
   @ApiOperation({ summary: 'Activate or deactivate a user (admin only)' })
   @ApiResponse({ status: 200, description: 'User updated' })
-  @ApiResponse({ status: 403, description: 'Not an admin, or self-deactivation' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not an admin, or self-deactivation',
+  })
   @ApiResponse({ status: 404, description: 'User not found' })
   setActive(
     @Param('id') id: string,

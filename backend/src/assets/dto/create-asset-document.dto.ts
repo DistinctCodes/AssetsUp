@@ -15,7 +15,12 @@ export class CreateAssetDocumentDto {
   /** External link, used when no file is uploaded. HTTPS only. */
   @IsOptional()
   @IsUrl(
-    { protocols: ['https'], require_protocol: true, require_tld: true, allow_underscores: false },
+    {
+      protocols: ['https'],
+      require_protocol: true,
+      require_tld: true,
+      allow_underscores: false,
+    },
     { message: 'fileUrl must be an https URL' },
   )
   @MaxLength(2048)
