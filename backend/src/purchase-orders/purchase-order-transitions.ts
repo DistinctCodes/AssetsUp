@@ -2,6 +2,7 @@ export const PURCHASE_ORDER_STATUSES = [
   'DRAFT',
   'SUBMITTED',
   'APPROVED',
+  'PARTIALLY_RECEIVED',
   'RECEIVED',
   'CANCELLED',
 ] as const;
@@ -11,7 +12,8 @@ export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number];
 export const PURCHASE_ORDER_TRANSITIONS: Readonly<Record<string, readonly string[]>> = {
   DRAFT: ['SUBMITTED', 'CANCELLED'],
   SUBMITTED: ['APPROVED', 'CANCELLED'],
-  APPROVED: ['RECEIVED'],
+  APPROVED: ['PARTIALLY_RECEIVED', 'RECEIVED'],
+  PARTIALLY_RECEIVED: ['PARTIALLY_RECEIVED', 'RECEIVED'],
   RECEIVED: [],
   CANCELLED: [],
 };
