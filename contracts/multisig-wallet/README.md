@@ -12,7 +12,7 @@ Contract type: `MultisigWallet`. Deployable (`crate-type = ["lib", "cdylib"]`).
 - The threshold is always `>= 1` and `<= owners.len()`.
 - A wallet always has at least 2 owners.
 - A transaction executes only once — `executed` is checked before execution.
-- A frozen wallet rejects every mutating operation except `emergency_unfreeze`.
+- A frozen wallet rejects transactions. Governance proposals, including unfreeze, still work.
 - Confirmations are recorded per `(tx_id, address)`, so one owner cannot confirm
   the same transaction twice.
 
@@ -77,9 +77,9 @@ risk.
 
 | Entrypoint | Args | Returns | Auth | Errors |
 |---|---|---|---|---|
-| `emergency_freeze` | `caller` | `Result<()>` | `caller` | `NotAnOwner` |
-| `emergency_unfreeze` | `caller` | `Result<()>` | `caller` (must be an owner) | `NotAnOwner` |
-| `set_daily_limit` | `caller, limit` | `Result<()>` | `caller` (must be an owner) | `NotAnOwner` |
+| `emergency_freeze` | `caller` | `Result<()>` | `caller` (owner); freezes once a majority has voted | `NotAnOwner`, `AlreadyConfirmed`, `WalletFrozen` |
+| `propose_unfreeze` | `proposer` | `Result<u64>` | `proposer`; needs the threshold via `confirm_proposal` | `NotAnOwner` |
+| `propose_daily_limit` | `proposer, limit` | `Result<u64>` | `proposer`; needs the threshold via `confirm_proposal` | `NotAnOwner` |
 
 ### Reads
 
@@ -100,7 +100,7 @@ auth and none mutate state.
 | `("own_rem",)` | `(removed_owner, proposer, timestamp)` | `execute_proposal` (remove-owner) |
 | `("thr_chg",)` | `(old_threshold, new_threshold, timestamp)` | `execute_proposal` (threshold change) |
 | `("frozen",)` | `(caller, timestamp)` | `emergency_freeze` |
-| `("unfrozen",)` | `(caller, timestamp)` | `emergency_unfreeze` |
+| `("unfrozen",)` | `(proposer, timestamp)` | executed unfreeze proposal |
 | `("lim_rch",)` | `(limit, attempted_total, timestamp)` | daily-limit check, before returning `DailyLimitExceeded` |
 
 Topics are `symbol_short!` values. Note the gaps: `initialize`, the three

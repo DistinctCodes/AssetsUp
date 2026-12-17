@@ -52,6 +52,10 @@ pub enum Error {
     RecordAlreadyResolved = 513,
     /// The asset was burned or detokenized and cannot be serviced.
     AssetBurned = 514,
+    /// `asset_id` does not match the record's asset.
+    AssetIdMismatch = 515,
+    /// The batch holds more than `MAX_BATCH_SIZE` records.
+    BatchTooLarge = 516,
 }
 
 pub fn handle_error(env: &Env, error: Error) -> ! {
@@ -82,6 +86,8 @@ mod tests {
             Error::RecordNotFound as u32,
             Error::RecordAlreadyResolved as u32,
             Error::AssetBurned as u32,
+            Error::AssetIdMismatch as u32,
+            Error::BatchTooLarge as u32,
         ] {
             assert!((500..600).contains(&code));
         }

@@ -222,6 +222,9 @@ pub struct AssetStats {
 /// a long-lived asset. Page with the `*_page` getters.
 pub const MAX_PAGE_SIZE: u32 = 50;
 
+/// Most records `add_maintenance_records_batch` accepts in one call.
+pub const MAX_BATCH_SIZE: u32 = 25;
+
 /// The `[start, start + limit)` window of `list`, with `limit` capped at
 /// [`MAX_PAGE_SIZE`]. A `start` past the end gives an empty page.
 fn page_of<T>(list: &Vec<T>, start: u32, limit: u32) -> Vec<T>
@@ -563,6 +566,9 @@ impl AssetMaintenanceContract {
         if records.is_empty() {
             handle_error(&env, Error::InvalidArguments);
         }
+        if records.len() > MAX_BATCH_SIZE {
+            handle_error(&env, Error::BatchTooLarge);
+        }
 
         let mut authorized_providers: Vec<Address> = Vec::new(&env);
         for record in records.iter() {
@@ -818,6 +824,9 @@ impl AssetMaintenanceContract {
     /// Completes the scheduled service for `asset_id` by recording `record` and advancing the schedule. Emits `maintenance_completed`; see [`Self::add_maintenance_record`] for the checks applied to `record`.
     pub fn complete_scheduled_maintenance(env: Env, asset_id: u64, record: MaintenanceRecord) {
         Self::require_not_paused(&env);
+        if asset_id != record.asset_id {
+            handle_error(&env, Error::AssetIdMismatch);
+        }
         // 1. Add record
         Self::add_maintenance_record(env.clone(), record.clone());
 

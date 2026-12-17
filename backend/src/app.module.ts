@@ -15,7 +15,6 @@ import { LocationsModule } from './locations/locations.module';
 import { CategoriesModule } from './categories/categories.module';
 import { AssetsLifecycleModule } from './assets/assets-lifecycle.module';
 import { AssetsModule } from './assets/assets.module';
-import { NotesDocsController } from './assets/notes-docs.controller';
 import { MaintenanceModule } from './maintenance/maintenance.module';
 import { TransfersModule } from './transfers/transfers.module';
 import { InventoryModule } from './inventory/inventory.module';
@@ -111,7 +110,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
       inject: [ConfigService],
     }),
   ],
-  controllers: [AppController, NotesDocsController],
+  controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

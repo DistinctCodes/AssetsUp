@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Query, UseGuards } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -8,6 +8,8 @@ import {
 import { InventoryService } from './inventory.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { GetUser } from '../auth/decorators/get-user.decorator';
+import { PaginationQueryDto } from '../common/dto/pagination.dto';
+import { RecordMovementDto } from './dto/record-movement.dto';
 
 @ApiTags('inventory')
 @ApiBearerAuth('JWT-auth')
@@ -38,17 +40,19 @@ export class InventoryController {
     return this.inventoryService.findById(id);
   }
 
+  @Get(':id/movements')
+  @ApiOperation({ summary: 'List stock movements, newest first' })
+  @ApiResponse({ status: 200, description: 'Paginated movements' })
+  findMovements(@Param('id') id: string, @Query() query: PaginationQueryDto) {
+    return this.inventoryService.findMovements(id, query);
+  }
+
   @Post(':id/movements')
   @ApiOperation({ summary: 'Record stock movement' })
   @ApiResponse({ status: 201, description: 'Movement recorded' })
   recordMovement(
     @Param('id') id: string,
-    @Body()
-    body: {
-      type: 'IN' | 'OUT' | 'ADJUSTMENT';
-      quantity: number;
-      reason?: string;
-    },
+    @Body() body: RecordMovementDto,
     @GetUser('id') userId: string,
   ) {
     return this.inventoryService.recordMovement(

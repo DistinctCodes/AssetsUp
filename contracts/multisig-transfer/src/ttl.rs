@@ -22,14 +22,11 @@
 //! queries. That makes the invariant easy to state: *no entrypoint can cause an
 //! entry to approach expiry.*
 //!
-//! ## The coarse-grained caveat
+//! ## Per-request entries
 //!
-//! `Requests`, `AssetHistory` and friends are stored as a single `Map` under one
-//! `DataKey`, so TTL is per-map, not per-request. One busy request keeps the
-//! whole map alive. That is deliberate — it errs toward keeping data, and it is
-//! the same trade-off `assetsup` makes. The per-request rows that *are*
-! individually keyed, namely the approval flags in `approvals.rs`, are extended
-//! on both read and write instead.
+//! Requests, asset locks, histories and pending lists each have their own key,
+//! so they are extended on read and write (see `storage.rs`), not by
+//! `extend_all`.
 //!
 //! Genuinely abandoned approvals are handled by expiry rather than by TTL: a
 //! request whose approval window closes short of its threshold is swept and its
@@ -75,13 +72,9 @@ pub fn extend_all(env: &Env) {
     extend_persistent(env, &DataKey::AssetRegistry);
     extend_persistent(env, &DataKey::NextRequestId);
     extend_persistent(env, &DataKey::Paused);
-    extend_persistent(env, &DataKey::Requests);
     extend_persistent(env, &DataKey::Rules);
-    extend_persistent(env, &DataKey::PendingApprovals);
     extend_persistent(env, &DataKey::ApprovalFlags);
     extend_persistent(env, &DataKey::ApprovalSignatures);
-    extend_persistent(env, &DataKey::AssetPendingRequest);
-    extend_persistent(env, &DataKey::AssetHistory);
     extend_persistent(env, &DataKey::PendingAdmin);
 }
 

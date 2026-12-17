@@ -69,6 +69,10 @@ const PROTECTED_ASSET_FIELDS = [
   'updatedAt',
   'deletedAt',
   'assignedToUserId',
+  'status',
+  'assetTag',
+  'publicTag',
+  'departmentId',
 ] as const;
 
 @Injectable()
@@ -169,10 +173,12 @@ export class AssetsService {
     return `AST-${String(count + 1).padStart(5, '0')}`;
   }
 
-  async update(id: string, dto: Partial<Asset>) {
+  async update(id: string, dto: Partial<Asset> & { purchasePrice?: number }) {
     const asset = await this.findById(id);
-    // Never let a request body overwrite identity, audit or ownership columns.
-    const changes = { ...dto };
+    // Never let a request body overwrite identity, audit, ownership or
+    // lifecycle columns.
+    const { purchasePrice, ...changes } = dto;
+    if (purchasePrice !== undefined) changes.purchaseCost ??= purchasePrice;
     for (const field of PROTECTED_ASSET_FIELDS) delete changes[field];
     Object.assign(asset, changes);
     return this.assetRepo.save(asset);
@@ -467,6 +473,8 @@ export class AssetsService {
     const succeeded: string[] = [];
     const failed: { id: string; reason: string }[] = [];
     const skipped: string[] = [];
+    // Same normalisation as the single-asset endpoint.
+    const target = this.lifecycle.normalizeStatus(dto.status);
 
     for (const id of dto.ids) {
       const effects = await this.dataSource.transaction(
@@ -476,14 +484,14 @@ export class AssetsService {
             failed.push({ id, reason: 'Asset not found' });
             return NO_SIDE_EFFECTS;
           }
-          if (asset.status === AssetStatus.RETIRED) {
+          if (asset.status === target) {
             skipped.push(id);
             return NO_SIDE_EFFECTS;
           }
           try {
             this.lifecycle.validateTransition(
               asset.status as AssetStatus,
-              dto.status,
+              target,
             );
           } catch (err: any) {
             failed.push({
@@ -493,15 +501,15 @@ export class AssetsService {
             return NO_SIDE_EFFECTS;
           }
           const previousStatus = asset.status;
-          asset.status = dto.status;
+          asset.status = target;
           await manager.save(asset);
           await this.history.record(
             {
               assetId: id,
               action: AssetHistoryAction.STATUS_CHANGED,
-              description: `Status changed from ${previousStatus} to ${dto.status}`,
+              description: `Status changed from ${previousStatus} to ${target}`,
               previousValue: { status: previousStatus },
-              newValue: { status: dto.status },
+              newValue: { status: target },
               performedById: actorId,
             },
             manager,
@@ -515,7 +523,7 @@ export class AssetsService {
                   assetId: id,
                   departmentId: asset.departmentId,
                   previousStatus,
-                  newStatus: dto.status,
+                  newStatus: target,
                 },
               },
             ],
@@ -526,7 +534,7 @@ export class AssetsService {
                 entityId: id,
                 actorId,
                 previousValue: { status: previousStatus },
-                newValue: { status: dto.status },
+                newValue: { status: target },
               },
             ],
           };
@@ -545,6 +553,24 @@ export class AssetsService {
       );
     }
 
+    // Check the targets once, before any row is touched.
+    await this.dataSource.transaction(async (manager) => {
+      if (
+        dto.userId &&
+        !(await manager.findOne(User, { where: { id: dto.userId } }))
+      ) {
+        throw new NotFoundException(`User ${dto.userId} not found`);
+      }
+      if (
+        dto.departmentId &&
+        !(await manager.findOne(Department, {
+          where: { id: dto.departmentId },
+        }))
+      ) {
+        throw new NotFoundException(`Department ${dto.departmentId} not found`);
+      }
+    });
+
     const succeeded: string[] = [];
     const failed: { id: string; reason: string }[] = [];
     const skipped: string[] = [];
@@ -557,13 +583,37 @@ export class AssetsService {
             failed.push({ id, reason: 'Asset not found' });
             return NO_SIDE_EFFECTS;
           }
+          const previousStatus = asset.status;
+          try {
+            this.lifecycle.validateTransition(
+              previousStatus as AssetStatus,
+              AssetStatus.ASSIGNED,
+            );
+          } catch (err: any) {
+            failed.push({ id, reason: err.message });
+            return NO_SIDE_EFFECTS;
+          }
           const previous = {
             assignedToUserId: asset.assignedToUserId ?? null,
             departmentId: asset.departmentId ?? null,
           };
           if (dto.userId) asset.assignedToUserId = dto.userId;
           if (dto.departmentId) asset.departmentId = dto.departmentId;
+          asset.status = AssetStatus.ASSIGNED;
           await manager.save(asset);
+          if (previousStatus !== AssetStatus.ASSIGNED) {
+            await this.history.record(
+              {
+                assetId: id,
+                action: AssetHistoryAction.STATUS_CHANGED,
+                description: `Status changed from ${previousStatus} to ${AssetStatus.ASSIGNED}`,
+                previousValue: { status: previousStatus },
+                newValue: { status: AssetStatus.ASSIGNED },
+                performedById: actorId,
+              },
+              manager,
+            );
+          }
           const next = {
             assignedToUserId: asset.assignedToUserId ?? null,
             departmentId: asset.departmentId ?? null,

@@ -8,7 +8,8 @@ describe('asset documents', () => {
   const storage = {
     upload: jest.fn(async (buf: Buffer, o) => ({ key: 'k', size: buf.length, mimeType: o.mimeType })),
   };
-  const controller = new NotesDocsController(storage as never);
+  const service = { addDocument: jest.fn(async (data) => data) };
+  const controller = new NotesDocsController(service as never, storage as never);
   const file = (content: string, originalname: string) =>
     ({ buffer: Buffer.from(content), originalname, mimetype: 'application/pdf' }) as never;
 

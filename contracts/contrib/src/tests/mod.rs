@@ -10,6 +10,7 @@ mod asset_registry_tests;
 
 mod escrow;
 mod escrow_staking_integration;
+mod insurance_auth;
 mod kyc;
 mod oracle;
 mod staking;
@@ -234,5 +235,3 @@ fn test_audit_log_records_register_transfer_retire() {
     assert_eq!(last_entry.log_id, 3);
     assert_eq!(last_entry.action, String::from_str(&env, "retire"));
 }
-
-mod escrow_staking_integration;

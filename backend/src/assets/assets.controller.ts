@@ -31,6 +31,7 @@ import { BulkAssignDto } from './dto/bulk-assign.dto';
 import { BulkDeleteDto } from './dto/bulk-delete.dto';
 import { UpdateAssetStatusDto } from './dto/update-asset-status.dto';
 import { TransferAssetDto } from './dto/transfer-asset.dto';
+import { UpdateAssetDto } from './dto/update-asset.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -60,6 +61,8 @@ export class AssetsController {
   }
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Create an asset' })
   @ApiResponse({ status: 201, description: 'Asset created' })
   create(@Body() dto: any) {
@@ -146,14 +149,18 @@ export class AssetsController {
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Update an asset' })
   @ApiResponse({ status: 200, description: 'Asset updated' })
-  async update(@Param('id') id: string, @Body() dto: any) {
+  async update(@Param('id') id: string, @Body() dto: UpdateAssetDto) {
     await this.assetsService.update(id, dto);
     return this.assetsService.findDetail(id);
   }
 
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Soft delete an asset' })
   @ApiResponse({ status: 200, description: 'Asset deleted' })
   delete(@Param('id') id: string) {
@@ -198,9 +205,14 @@ export class AssetsController {
   }
 
   @Post(':id/transfer')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Transfer an asset to another department and/or user' })
+  @ApiOperation({
+    summary: 'Transfer an asset to another department and/or user',
+    description:
+      'Moves the asset immediately, so it is limited to ADMIN and MANAGER. Other users request a move through POST /transfers.',
+  })
   @ApiBadRequestResponse({
     description: 'No transfer target given, or department/user does not exist',
   })

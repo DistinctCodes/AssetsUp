@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
   Param,
   Body,
   UseGuards,
@@ -19,12 +20,14 @@ import {
   ApiConsumes,
   ApiResponse,
 } from '@nestjs/swagger';
+import { randomUUID } from 'crypto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { StorageService } from '../storage/storage.service';
 import { contentDisposition } from '../common/utils/filename';
 import { CreateAssetDocumentDto } from './dto/create-asset-document.dto';
 import { detectDocumentType } from './document-file-type';
+import { Actor, NotesDocsService } from './notes-docs.service';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -33,16 +36,16 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 @Controller('assets/:id')
 @UseGuards(JwtAuthGuard)
 export class NotesDocsController {
-  private notes = new Map<string, any[]>();
-  private docs = new Map<string, any[]>();
-
-  constructor(private readonly storage: StorageService) {}
+  constructor(
+    private readonly service: NotesDocsService,
+    private readonly storage: StorageService,
+  ) {}
 
   @Get('notes')
   @ApiOperation({ summary: 'Get asset notes' })
   @ApiResponse({ status: 200, description: 'List of notes' })
   getNotes(@Param('id') assetId: string) {
-    return this.notes.get(assetId) || [];
+    return this.service.listNotes(assetId);
   }
 
   @Post('notes')
@@ -53,24 +56,25 @@ export class NotesDocsController {
     @Body('content') content: string,
     @GetUser('id') userId: string,
   ) {
-    const list = this.notes.get(assetId) || [];
-    const note = {
-      id: `n_${Date.now()}`,
-      assetId,
-      content,
-      authorUserId: userId,
-      createdAt: new Date(),
-    };
-    list.unshift(note);
-    this.notes.set(assetId, list);
-    return note;
+    if (!content?.trim()) throw new BadRequestException('content is required');
+    return this.service.addNote(assetId, content, userId);
+  }
+
+  @Delete('notes/:noteId')
+  @ApiOperation({ summary: 'Delete an asset note' })
+  removeNote(
+    @Param('id') assetId: string,
+    @Param('noteId') noteId: string,
+    @GetUser() user: Actor,
+  ) {
+    return this.service.removeNote(assetId, noteId, user);
   }
 
   @Get('documents')
   @ApiOperation({ summary: 'Get asset document attachments' })
   @ApiResponse({ status: 200, description: 'List of documents' })
   getDocuments(@Param('id') assetId: string) {
-    return this.docs.get(assetId) || [];
+    return this.service.listDocuments(assetId);
   }
 
   @Post('documents')
@@ -92,9 +96,14 @@ export class NotesDocsController {
       throw new BadRequestException('Send a file, or a title and an https fileUrl');
     }
 
-    const id = `d_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const id = randomUUID();
     // Size and type come from the bytes, never from the request body.
-    let stored: { storageKey?: string; fileType?: string; fileSizeBytes: number; fileUrl: string };
+    let stored: {
+      storageKey?: string;
+      fileType?: string;
+      fileSizeBytes: number;
+      fileUrl: string;
+    };
     if (file) {
       const mimeType = detectDocumentType(file.buffer, file.originalname);
       if (!mimeType) throw new BadRequestException('File type is not allowed');
@@ -110,30 +119,38 @@ export class NotesDocsController {
         fileUrl: `/assets/${encodeURIComponent(assetId)}/documents/${id}/file`,
       };
     } else {
-      stored = { fileUrl: dto.fileUrl, fileSizeBytes: 0 };
+      stored = { fileUrl: dto.fileUrl as string, fileSizeBytes: 0 };
     }
 
-    const list = this.docs.get(assetId) || [];
-    const doc = {
+    return this.service.addDocument({
       id,
       assetId,
       title,
       ...stored,
       uploadedByUserId: userId,
-      createdAt: new Date(),
-    };
-    list.unshift(doc);
-    this.docs.set(assetId, list);
-    return doc;
+    });
+  }
+
+  @Delete('documents/:documentId')
+  @ApiOperation({ summary: 'Delete an asset document' })
+  async removeDocument(
+    @Param('id') assetId: string,
+    @Param('documentId') documentId: string,
+    @GetUser() user: Actor,
+  ) {
+    const doc = await this.service.removeDocument(assetId, documentId, user);
+    if (doc.storageKey) {
+      await this.storage.delete(doc.storageKey).catch(() => undefined);
+    }
   }
 
   @Get('documents/:documentId/file')
   @ApiOperation({ summary: 'Download an uploaded document' })
-  downloadDocument(
+  async downloadDocument(
     @Param('id') assetId: string,
     @Param('documentId') documentId: string,
   ) {
-    const doc = this.docs.get(assetId)?.find((d) => d.id === documentId);
+    const doc = await this.service.findDocument(assetId, documentId);
     if (!doc?.storageKey) throw new NotFoundException('Document not found');
     return new StreamableFile(this.storage.getStream(doc.storageKey), {
       type: doc.fileType,

@@ -1,5 +1,6 @@
 // frontend/lib/query/hooks/useAssets.ts
 import {
+  useQueries,
   useQuery,
   useMutation,
   useQueryClient,
@@ -30,6 +31,27 @@ export function useAssets(
     queryFn: () => assetApiClient.getAssets(filters),
     ...options,
   });
+}
+
+/**
+ * Resolve the names of just the assets on screen by id. GET /assets caps
+ * `limit` at MAX_PAGE_SIZE (100), so pages must not ask for 500 at once.
+ */
+export function useAssetNames(ids: string[]): Map<string, string> {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean))).sort();
+  const results = useQueries({
+    queries: uniqueIds.map((id) => ({
+      queryKey: queryKeys.assets.detail(id),
+      queryFn: () => assetApiClient.getAsset(id),
+      staleTime: 60_000,
+    })),
+  });
+  const names = new Map<string, string>();
+  uniqueIds.forEach((id, index) => {
+    const name = results[index]?.data?.name;
+    if (name) names.set(id, name);
+  });
+  return names;
 }
 
 // ── Departments ──────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, EntityManager, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
+import { LIKE_ESCAPE, containsPattern } from '../common/utils/list-query';
 import {
   AssetHistoryAction,
   AssetHistoryEvent,
@@ -66,40 +67,46 @@ export class AssetHistoryService {
     page: number;
     limit: number;
   }> {
-    const where: Record<string, unknown> = { assetId };
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(Math.max(1, Number(limit) || 20), 100);
 
-    if (filters?.action) where.action = filters.action;
+    const qb = this.historyRepo
+      .createQueryBuilder('event')
+      .leftJoinAndSelect('event.performedBy', 'performedBy')
+      .where('event.assetId = :assetId', { assetId });
 
-    const start = filters?.startDate ? new Date(filters.startDate) : undefined;
-    const end = filters?.endDate ? new Date(filters.endDate) : undefined;
-    if (start && end) where.createdAt = Between(start, end);
-    else if (start) where.createdAt = MoreThanOrEqual(start);
-    else if (end) where.createdAt = LessThanOrEqual(end);
+    if (filters?.action) {
+      qb.andWhere('event.action = :action', { action: filters.action });
+    }
+    if (filters?.startDate) {
+      qb.andWhere('event.createdAt >= :start', {
+        start: new Date(filters.startDate),
+      });
+    }
+    if (filters?.endDate) {
+      qb.andWhere('event.createdAt <= :end', {
+        end: new Date(filters.endDate),
+      });
+    }
+    if (filters?.search) {
+      qb.andWhere(`event.description ILIKE :search ${LIKE_ESCAPE}`, {
+        search: containsPattern(filters.search),
+      });
+    }
 
-    const events = await this.historyRepo.find({
-      where,
-      relations: ['performedBy'],
-      order: { createdAt: 'DESC' },
-    });
-
-    const filtered = filters?.search
-      ? events.filter((e) =>
-          e.description?.toLowerCase().includes(filters.search!.toLowerCase()),
-        )
-      : events;
-
-    const safePage = Math.max(1, page);
-    const safeLimit = Math.min(Math.max(1, limit), 100);
-    const startIndex = (safePage - 1) * safeLimit;
+    const [events, total] = await qb
+      .orderBy('event.createdAt', 'DESC')
+      .addOrderBy('event.id', 'ASC')
+      .skip((safePage - 1) * safeLimit)
+      .take(safeLimit)
+      .getManyAndCount();
 
     return {
-      data: filtered
-        .slice(startIndex, startIndex + safeLimit)
-        .map((event) => ({
-          ...event,
-          performedBy: toPublicUserRef(event.performedBy),
-        })),
-      total: filtered.length,
+      data: events.map((event) => ({
+        ...event,
+        performedBy: toPublicUserRef(event.performedBy),
+      })),
+      total,
       page: safePage,
       limit: safeLimit,
     };

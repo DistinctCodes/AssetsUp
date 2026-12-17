@@ -242,3 +242,8 @@ start, limit)` and `get_alerts_page(asset_id, start, limit)` return the items at
 page past the end. `get_maintenance_history_count` and `get_alerts_count` give
 the totals. (`get_upcoming_maintenance` returns a single optional schedule, so
 it is not paged.)
+
+## Limits
+
+- `add_maintenance_records_batch` accepts at most `MAX_BATCH_SIZE` (25) records and fails with `BatchTooLarge` above that.
+- `complete_scheduled_maintenance` fails with `AssetIdMismatch` when `asset_id` differs from `record.asset_id`.

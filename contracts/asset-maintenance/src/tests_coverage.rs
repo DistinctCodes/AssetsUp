@@ -1517,3 +1517,37 @@ fn void_and_amend_are_blocked_while_paused() {
         .is_err());
     assert_eq!(ctx.client.get_maintenance_history(&7).len(), 1);
 }
+
+#[test]
+fn a_batch_over_the_cap_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let mut records = vec![&env];
+    for i in 0..=MAX_BATCH_SIZE {
+        records.push_back(record(&env, &ctx.provider, i as u64 + 1, 7));
+    }
+
+    let res = ctx.client.try_add_maintenance_records_batch(&records);
+    assert_eq!(
+        res,
+        Err(Ok(soroban_sdk::Error::from_contract_error(
+            Error::BatchTooLarge as u32
+        )))
+    );
+}
+
+#[test]
+fn completing_with_a_mismatched_asset_id_is_rejected() {
+    let env = Env::default();
+    let ctx = setup(&env);
+
+    let res = ctx
+        .client
+        .try_complete_scheduled_maintenance(&8, &record(&env, &ctx.provider, 1, 7));
+    assert_eq!(
+        res,
+        Err(Ok(soroban_sdk::Error::from_contract_error(
+            Error::AssetIdMismatch as u32
+        )))
+    );
+}

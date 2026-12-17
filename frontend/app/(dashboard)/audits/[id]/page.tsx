@@ -11,7 +11,7 @@ import {
   useRecordAuditItem,
   useCompleteAuditSession,
 } from "@/lib/query/hooks/useAudits";
-import { useAssets } from "@/lib/query/hooks/useAssets";
+import { useAssetNames } from "@/lib/query/hooks/useAssets";
 import { useLocations } from "@/lib/query/hooks/useLocations";
 import { AuditItem, AuditItemResult } from "@/lib/api/audits";
 
@@ -34,20 +34,14 @@ export default function AuditSessionPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { data: session, isLoading } = useAuditSession(params.id);
-  const { data: assetsPage } = useAssets({ limit: 500 });
   const { data: locations = [] } = useLocations();
+  const assetMap = useAssetNames(session?.items.map((item) => item.assetId) ?? []);
   const recordItem = useRecordAuditItem(params.id);
   const completeSession = useCompleteAuditSession(params.id);
 
   const [search, setSearch] = useState("");
   const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
-
-  const assetMap = useMemo(() => {
-    const map = new Map<string, string>();
-    (assetsPage?.data ?? []).forEach((a) => map.set(a.id, a.name));
-    return map;
-  }, [assetsPage]);
 
   const locationMap = useMemo(() => {
     const map = new Map<string, string>();

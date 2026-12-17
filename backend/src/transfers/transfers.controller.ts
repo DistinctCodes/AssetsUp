@@ -15,10 +15,13 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { TransfersService } from './transfers.service';
+import { User } from '../users/entities/user.entity';
 import { CreateTransferDto } from './dto/create-transfer.dto';
 import { ListTransfersQueryDto } from './dto/list-transfers-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { GetUser } from '../auth/decorators/get-user.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 
 @ApiTags('transfers')
 @ApiBearerAuth('JWT-auth')
@@ -56,6 +59,8 @@ export class TransfersController {
   }
 
   @Post(':id/approve')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Approve an asset transfer' })
   @ApiResponse({ status: 200, description: 'Transfer approved' })
   approve(@Param('id') id: string, @GetUser('id') approverId: string) {
@@ -63,23 +68,35 @@ export class TransfersController {
   }
 
   @Post(':id/reject')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Reject an asset transfer' })
   @ApiResponse({ status: 200, description: 'Transfer rejected' })
-  reject(@Param('id') id: string, @Body('reason') reason: string) {
-    return this.transfersService.reject(id, reason || 'Rejected by manager');
+  reject(
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+    @GetUser('id') actorId: string,
+  ) {
+    return this.transfersService.reject(
+      id,
+      reason || 'Rejected by manager',
+      actorId,
+    );
   }
 
   @Post(':id/cancel')
   @ApiOperation({ summary: 'Cancel a pending asset transfer' })
   @ApiResponse({ status: 200, description: 'Transfer cancelled' })
-  cancel(@Param('id') id: string) {
-    return this.transfersService.cancel(id);
+  cancel(@Param('id') id: string, @GetUser() user: User) {
+    return this.transfersService.cancel(id, user);
   }
 
   @Post(':id/complete')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Mark an approved transfer as completed' })
   @ApiResponse({ status: 200, description: 'Transfer completed' })
-  complete(@Param('id') id: string) {
-    return this.transfersService.complete(id);
+  complete(@Param('id') id: string, @GetUser('id') actorId: string) {
+    return this.transfersService.complete(id, actorId);
   }
 }
