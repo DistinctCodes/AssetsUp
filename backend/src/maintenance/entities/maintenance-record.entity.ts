@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { RecurrenceRule } from '../recurrence';
 
 export enum MaintenanceStatus {
   SCHEDULED = 'SCHEDULED',
@@ -67,6 +68,12 @@ export class MaintenanceRecord {
 
   @Column({ nullable: true })
   notes?: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  recurrence?: RecurrenceRule | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  parentRecordId?: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -12,6 +12,7 @@ import { License } from './entities/license.entity';
 import { LicenseSeatAssignment } from './entities/license-seat-assignment.entity';
 import { CreateLicenseDto } from './dto/create-license.dto';
 import { UpdateLicenseDto } from './dto/update-license.dto';
+import { canDeleteLicense } from './kike-license-seat-integrity.helper';
 
 const RENEWAL_WARNING_DAYS = 30;
 
@@ -71,6 +72,22 @@ export class LicensesService {
   async delete(id: string) {
     const lic = await this.licenseRepo.findOne({ where: { id } });
     if (!lic) throw new NotFoundException(`License ${id} not found`);
+
+    const activeSeats = await this.seatRepo.find({
+      where: { licenseId: id, unassignedAt: IsNull() },
+    });
+    const decision = canDeleteLicense(
+      { id: lic.id, seatsUsed: lic.seatsUsed },
+      activeSeats.map((s) => ({
+        id: s.id,
+        licenseId: s.licenseId,
+        active: !s.unassignedAt,
+      })),
+    );
+    if (!decision.ok) {
+      throw new ConflictException(decision.reason);
+    }
+
     return this.licenseRepo.remove(lic);
   }
 
@@ -134,19 +151,26 @@ export class LicensesService {
   }
 
   async unassign(licenseId: string, assignmentId: string) {
-    const lic = await this.licenseRepo.findOne({ where: { id: licenseId } });
-    if (!lic) throw new NotFoundException(`License ${licenseId} not found`);
+    await this.dataSource.transaction(async (manager) => {
+      const lic = await manager.findOne(License, {
+        where: { id: licenseId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lic) throw new NotFoundException(`License ${licenseId} not found`);
 
-    const assignment = await this.seatRepo.findOne({
-      where: { id: assignmentId, licenseId, unassignedAt: IsNull() },
+      const assignment = await manager.findOne(LicenseSeatAssignment, {
+        where: { id: assignmentId, licenseId, unassignedAt: IsNull() },
+      });
+      if (!assignment) {
+        throw new NotFoundException('Active seat assignment not found');
+      }
+
+      assignment.unassignedAt = new Date();
+      await manager.save(assignment);
+      lic.seatsUsed = Math.max(0, lic.seatsUsed - 1);
+      await manager.save(lic);
     });
-    if (!assignment)
-      throw new NotFoundException('Active seat assignment not found');
 
-    assignment.unassignedAt = new Date();
-    await this.seatRepo.save(assignment);
-    lic.seatsUsed = Math.max(0, lic.seatsUsed - 1);
-    await this.licenseRepo.save(lic);
     return this.findById(licenseId);
   }
 }

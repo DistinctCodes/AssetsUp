@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -87,7 +90,14 @@ export class AssetsService {
     private readonly history: AssetHistoryService,
     private readonly dataSource: DataSource,
     private readonly eventEmitter: EventEmitter2,
+    @Optional()
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager?: Cache,
   ) {}
+
+  private async invalidateReportsCache(): Promise<void> {
+    await this.cacheManager?.del('reports:summary');
+  }
 
   async findAll(query?: {
     search?: string;
@@ -164,7 +174,9 @@ export class AssetsService {
       purchaseCost: rest.purchaseCost ?? purchasePrice,
       assetTag,
     });
-    return this.assetRepo.save(asset);
+    const saved = await this.assetRepo.save(asset);
+    await this.invalidateReportsCache();
+    return saved;
   }
 
   /** Next default tag. Counts soft-deleted rows so a used tag is not reissued. */
@@ -181,12 +193,16 @@ export class AssetsService {
     if (purchasePrice !== undefined) changes.purchaseCost ??= purchasePrice;
     for (const field of PROTECTED_ASSET_FIELDS) delete changes[field];
     Object.assign(asset, changes);
-    return this.assetRepo.save(asset);
+    const saved = await this.assetRepo.save(asset);
+    await this.invalidateReportsCache();
+    return saved;
   }
 
   async delete(id: string) {
     const asset = await this.findById(id);
-    return this.assetRepo.softRemove(asset);
+    const removed = await this.assetRepo.softRemove(asset);
+    await this.invalidateReportsCache();
+    return removed;
   }
 
   /** Load an asset with the relations the frontend detail cache expects. */
@@ -258,6 +274,7 @@ export class AssetsService {
    * thrown, because the change it describes has already been applied.
    */
   private async publish(effects: SideEffects) {
+    await this.invalidateReportsCache();
     for (const event of effects.events) {
       this.eventEmitter.emit(event.name, event.payload);
     }
