@@ -1,10 +1,25 @@
-import { hasReservationOverlap, isReservationOverlapViolation, reservationOverlapConstraintSql } from './femaleotaku-reservation-overlap.helper';
+import {
+  hasReservationOverlap,
+  isReservationOverlapViolation,
+  reservationOverlapConstraintSql,
+} from './femaleotaku-reservation-overlap.helper';
 
 describe('femaleotaku-reservation-overlap.helper', () => {
   it('detects overlapping active reservations for same asset', () => {
     const conflict = hasReservationOverlap(
-      [{ assetId: 'a1', startsAt: '2026-11-20T10:00:00Z', endsAt: '2026-11-20T11:00:00Z', status: 'CONFIRMED' }],
-      { assetId: 'a1', startsAt: '2026-11-20T10:30:00Z', endsAt: '2026-11-20T11:30:00Z' },
+      [
+        {
+          assetId: 'a1',
+          startsAt: '2026-11-20T10:00:00Z',
+          endsAt: '2026-11-20T11:00:00Z',
+          status: 'CONFIRMED',
+        },
+      ],
+      {
+        assetId: 'a1',
+        startsAt: '2026-11-20T10:30:00Z',
+        endsAt: '2026-11-20T11:30:00Z',
+      },
     );
     expect(conflict).toBe(true);
   });

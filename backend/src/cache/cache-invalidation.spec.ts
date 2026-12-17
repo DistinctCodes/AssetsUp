@@ -29,10 +29,13 @@ describe('entity cache keys', () => {
   });
 
   it('builds keys for many ids and drops empty ones', () => {
-    expect(buildEntityCacheKeys('vendor', ['v1', 'v2'])).toEqual(['vendor:v1', 'vendor:v2']);
-    expect(buildEntityCacheKeys('vendor', ['v1', '', null as unknown as string])).toEqual([
+    expect(buildEntityCacheKeys('vendor', ['v1', 'v2'])).toEqual([
       'vendor:v1',
+      'vendor:v2',
     ]);
+    expect(
+      buildEntityCacheKeys('vendor', ['v1', '', null as unknown as string]),
+    ).toEqual(['vendor:v1']);
   });
 
   it('builds a wildcard pattern for a whole entity', () => {
@@ -81,7 +84,11 @@ describe('attachInvalidationHook', () => {
 
   it('skips invalidation when no cache is configured', async () => {
     const service: { cache?: undefined } = {};
-    const hook = attachInvalidationHook(service, 'asset', async () => undefined);
+    const hook = attachInvalidationHook(
+      service,
+      'asset',
+      async () => undefined,
+    );
     await expect(hook({ id: 'a1' })).resolves.toBeUndefined();
   });
 });

@@ -202,7 +202,9 @@ describe('CategoriesService', () => {
         Promise.resolve({ ...existing, ...dto }),
       );
 
-      const result = await service.update('c-1', { parentCategoryId: 'c-parent' });
+      const result = await service.update('c-1', {
+        parentCategoryId: 'c-parent',
+      });
       expect(result.parentCategoryId).toBe('c-parent');
     });
   });
@@ -294,8 +296,12 @@ describe('CategoriesService.delete (in use)', () => {
 
   it('removes an unused category', async () => {
     await service.delete('c-1');
-    expect(repo.count).toHaveBeenCalledWith({ where: { parentCategoryId: 'c-1' } });
-    expect(assetRepo.count).toHaveBeenCalledWith({ where: { categoryId: 'c-1' } });
+    expect(repo.count).toHaveBeenCalledWith({
+      where: { parentCategoryId: 'c-1' },
+    });
+    expect(assetRepo.count).toHaveBeenCalledWith({
+      where: { categoryId: 'c-1' },
+    });
     expect(repo.remove).toHaveBeenCalledTimes(1);
   });
 

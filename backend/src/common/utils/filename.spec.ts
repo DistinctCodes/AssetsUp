@@ -38,6 +38,6 @@ describe('contentDisposition', () => {
   });
 
   it('encodes characters encodeURIComponent leaves alone', () => {
-    expect(contentDisposition("a'b(c).txt")).toContain("a%27b%28c%29.txt");
+    expect(contentDisposition("a'b(c).txt")).toContain('a%27b%28c%29.txt');
   });
 });

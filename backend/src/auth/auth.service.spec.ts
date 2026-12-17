@@ -130,9 +130,7 @@ describe('AuthService', () => {
       jest
         .spyOn(usersService, 'findByEmail')
         .mockResolvedValue(mockUser as any);
-      jest
-        .spyOn(passwordService, 'compare')
-        .mockResolvedValue(false);
+      jest.spyOn(passwordService, 'compare').mockResolvedValue(false);
 
       await expect(
         authService.login({

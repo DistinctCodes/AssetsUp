@@ -122,7 +122,10 @@ export class NotificationEventsListener {
         title: 'Reservation confirmed',
         message: 'Your asset reservation was confirmed.',
         type: NotificationType.INFO,
-        metadata: { reservationId: reservation.id, assetId: reservation.assetId },
+        metadata: {
+          reservationId: reservation.id,
+          assetId: reservation.assetId,
+        },
       }),
     );
   }
@@ -139,7 +142,10 @@ export class NotificationEventsListener {
           ? `Your asset reservation was cancelled: ${reservation.cancellationReason}`
           : 'Your asset reservation was cancelled.',
         type: NotificationType.WARNING,
-        metadata: { reservationId: reservation.id, assetId: reservation.assetId },
+        metadata: {
+          reservationId: reservation.id,
+          assetId: reservation.assetId,
+        },
       }),
     );
   }

@@ -80,12 +80,16 @@ describe('PurchaseOrdersService', () => {
   describe('create', () => {
     it('creates a PO with auto-generated poNumber', async () => {
       mockPoRepo.count.mockResolvedValue(0);
-      const poData = { id: 'po-1', poNumber: 'PO-00001', status: POStatus.DRAFT };
+      const poData = {
+        id: 'po-1',
+        poNumber: 'PO-00001',
+        status: POStatus.DRAFT,
+      };
       mockPoRepo.create.mockReturnValue(poData);
       mockPoRepo.save.mockResolvedValue(poData);
       mockPoRepo.findOne.mockResolvedValue({ ...poData, lineItems: [] });
 
-      const result = await service.create({
+      await service.create({
         vendorId: 'v-1',
         totalAmount: 1000,
       });
@@ -96,7 +100,11 @@ describe('PurchaseOrdersService', () => {
 
     it('creates a PO with line items', async () => {
       mockPoRepo.count.mockResolvedValue(0);
-      const poData = { id: 'po-1', poNumber: 'PO-00001', status: POStatus.DRAFT };
+      const poData = {
+        id: 'po-1',
+        poNumber: 'PO-00001',
+        status: POStatus.DRAFT,
+      };
       mockPoRepo.create.mockReturnValue(poData);
       mockPoRepo.save.mockResolvedValue(poData);
 
@@ -118,7 +126,7 @@ describe('PurchaseOrdersService', () => {
         totalAmount: 1000,
       });
 
-      const result = await service.create({
+      await service.create({
         vendorId: 'v-1',
         lineItems,
       });
@@ -158,7 +166,7 @@ describe('PurchaseOrdersService', () => {
       mockPoRepo.findOne.mockResolvedValue(po);
       mockPoRepo.save.mockResolvedValue(po);
 
-      const result = await service.update('po-1', { vendorId: 'v-2' });
+      await service.update('po-1', { vendorId: 'v-2' });
       expect(mockPoRepo.save).toHaveBeenCalled();
     });
 
@@ -178,12 +186,12 @@ describe('PurchaseOrdersService', () => {
       };
       mockPoRepo.findOne.mockResolvedValue(po);
 
-      await expect(
-        service.update('po-1', { vendorId: 'v-2' }),
-      ).rejects.toThrow(BadRequestException);
-      await expect(
-        service.update('po-1', { vendorId: 'v-2' }),
-      ).rejects.toThrow('Only draft purchase orders can be edited');
+      await expect(service.update('po-1', { vendorId: 'v-2' })).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.update('po-1', { vendorId: 'v-2' })).rejects.toThrow(
+        'Only draft purchase orders can be edited',
+      );
     });
 
     it('replaces line items on update', async () => {
@@ -305,7 +313,9 @@ describe('PurchaseOrdersService', () => {
       };
       mockPoRepo.findOne.mockResolvedValue(po);
 
-      await expect(service.receive('po-1')).rejects.toThrow(BadRequestException);
+      await expect(service.receive('po-1')).rejects.toThrow(
+        BadRequestException,
+      );
       await expect(service.receive('po-1')).rejects.toThrow(
         'Only approved purchase orders can be received',
       );

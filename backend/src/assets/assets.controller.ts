@@ -195,7 +195,9 @@ export class AssetsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Change an asset status, with an optional reason' })
-  @ApiBadRequestResponse({ description: 'Invalid status value or illegal transition' })
+  @ApiBadRequestResponse({
+    description: 'Invalid status value or illegal transition',
+  })
   updateStatus(
     @Param('id') id: string,
     @Body() dto: UpdateAssetStatusDto,

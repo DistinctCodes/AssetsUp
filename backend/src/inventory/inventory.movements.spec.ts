@@ -30,7 +30,13 @@ describe('inventory movements', () => {
   it('persists the movement under a write lock', async () => {
     const { repo, manager, saved } = fakeRepo(10);
 
-    await new InventoryService(repo).recordMovement('i1', 'OUT', 3, 'used', 'u1');
+    await new InventoryService(repo).recordMovement(
+      'i1',
+      'OUT',
+      3,
+      'used',
+      'u1',
+    );
 
     expect(saved).toEqual([
       expect.objectContaining({ type: 'OUT', quantity: 3, actorUserId: 'u1' }),
@@ -50,7 +56,10 @@ describe('inventory movements', () => {
       service.recordMovement('i1', 'OUT', 4, undefined, 'u2'),
     ]);
 
-    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(results.map((r) => r.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
     expect(item.quantityOnHand).toBe(1);
   });
 
@@ -60,6 +69,8 @@ describe('inventory movements', () => {
     { type: 'OUT', quantity: '2' },
     { type: 'SIDEWAYS', quantity: 1 },
   ])('rejects %p', async (body) => {
-    expect((await validate(plainToInstance(RecordMovementDto, body))).length).toBeGreaterThan(0);
+    expect(
+      (await validate(plainToInstance(RecordMovementDto, body))).length,
+    ).toBeGreaterThan(0);
   });
 });

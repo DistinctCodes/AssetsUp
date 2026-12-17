@@ -1,4 +1,8 @@
-import { formatPublicTag, generatePublicTag, parsePublicTag } from './public-asset-tag';
+import {
+  formatPublicTag,
+  generatePublicTag,
+  parsePublicTag,
+} from './public-asset-tag';
 
 describe('public asset tag (#1697)', () => {
   it('generates canonical tags that verify', () => {
@@ -14,7 +18,10 @@ describe('public asset tag (#1697)', () => {
     const shown = formatPublicTag(tag);
     expect(shown).toMatch(/^AST1(-[A-Z0-9]{4}){4}$/);
     expect(parsePublicTag(shown)).toEqual({ ok: true, tag });
-    expect(parsePublicTag(shown.toLowerCase().replace(/-/g, ' '))).toEqual({ ok: true, tag });
+    expect(parsePublicTag(shown.toLowerCase().replace(/-/g, ' '))).toEqual({
+      ok: true,
+      tag,
+    });
   });
 
   it('detects every single-character typo', () => {
@@ -41,7 +48,14 @@ describe('public asset tag (#1697)', () => {
   });
 
   it('treats other identifiers as a format mismatch, not a checksum error', () => {
-    for (const input of ['SN-12345', 'LAP-001', '3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'ast1short', '', 'Ast1QpzrY9x8gf2tvdw0s3jn54khce6mua7l']) {
+    for (const input of [
+      'SN-12345',
+      'LAP-001',
+      '3f2504e0-4f89-41d3-9a0c-0305e82c3301',
+      'ast1short',
+      '',
+      'Ast1QpzrY9x8gf2tvdw0s3jn54khce6mua7l',
+    ]) {
       expect(parsePublicTag(input)).toEqual({ ok: false, reason: 'format' });
     }
   });

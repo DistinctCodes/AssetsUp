@@ -29,6 +29,16 @@ import { MailProcessor } from './mail.processor';
         },
       },
       { name: 'import' },
+      // Outbound webhook deliveries (#1902): retried by Bull with backoff so
+      // a restart between attempts no longer drops the retry.
+      {
+        name: 'webhooks',
+        defaultJobOptions: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: true,
+        },
+      },
     ),
   ],
   providers: [MailProcessor],

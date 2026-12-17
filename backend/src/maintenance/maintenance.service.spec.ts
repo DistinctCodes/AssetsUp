@@ -31,7 +31,12 @@ function build(options: {
     findById: jest.fn().mockImplementation(() => Promise.resolve(asset)),
     updateStatus: jest.fn().mockResolvedValue(undefined),
   };
-  return { service: new MaintenanceService(repo, assets), repo, assets, record };
+  return {
+    service: new MaintenanceService(repo, assets),
+    repo,
+    assets,
+    record,
+  };
 }
 
 describe('MaintenanceService.updateStatus', () => {
@@ -62,7 +67,9 @@ describe('MaintenanceService.updateStatus', () => {
 
   it('leaves the record unchanged when the asset cannot enter maintenance', async () => {
     const { service, assets, repo } = build({});
-    assets.updateStatus.mockRejectedValue(new BadRequestException('not allowed'));
+    assets.updateStatus.mockRejectedValue(
+      new BadRequestException('not allowed'),
+    );
     await expect(
       service.updateStatus('m-1', MaintenanceStatus.IN_PROGRESS),
     ).rejects.toThrow(BadRequestException);
@@ -73,8 +80,16 @@ describe('MaintenanceService.updateStatus', () => {
     'restores an unassigned asset to AVAILABLE when an in-progress record becomes %s',
     async (status) => {
       const { service, assets } = build({
-        record: { id: 'm-1', assetId: 'ast-1', status: MaintenanceStatus.IN_PROGRESS },
-        asset: { id: 'ast-1', status: AssetStatus.IN_MAINTENANCE, assignedToUserId: null },
+        record: {
+          id: 'm-1',
+          assetId: 'ast-1',
+          status: MaintenanceStatus.IN_PROGRESS,
+        },
+        asset: {
+          id: 'ast-1',
+          status: AssetStatus.IN_MAINTENANCE,
+          assignedToUserId: null,
+        },
       });
       await service.updateStatus('m-1', status);
       expect(assets.updateStatus).toHaveBeenCalledWith(
@@ -86,8 +101,16 @@ describe('MaintenanceService.updateStatus', () => {
 
   it('restores an assigned asset to ASSIGNED', async () => {
     const { service, assets } = build({
-      record: { id: 'm-1', assetId: 'ast-1', status: MaintenanceStatus.IN_PROGRESS },
-      asset: { id: 'ast-1', status: AssetStatus.IN_MAINTENANCE, assignedToUserId: 'u-1' },
+      record: {
+        id: 'm-1',
+        assetId: 'ast-1',
+        status: MaintenanceStatus.IN_PROGRESS,
+      },
+      asset: {
+        id: 'ast-1',
+        status: AssetStatus.IN_MAINTENANCE,
+        assignedToUserId: 'u-1',
+      },
     });
     await service.updateStatus('m-1', MaintenanceStatus.COMPLETED);
     expect(assets.updateStatus).toHaveBeenCalledWith(
@@ -98,7 +121,11 @@ describe('MaintenanceService.updateStatus', () => {
 
   it('keeps the asset in maintenance while another record is still in progress', async () => {
     const { service, assets } = build({
-      record: { id: 'm-1', assetId: 'ast-1', status: MaintenanceStatus.IN_PROGRESS },
+      record: {
+        id: 'm-1',
+        assetId: 'ast-1',
+        status: MaintenanceStatus.IN_PROGRESS,
+      },
       asset: { id: 'ast-1', status: AssetStatus.IN_MAINTENANCE },
       otherInProgress: 1,
     });
@@ -108,7 +135,11 @@ describe('MaintenanceService.updateStatus', () => {
 
   it('does not touch an asset that has already moved on (for example retired)', async () => {
     const { service, assets } = build({
-      record: { id: 'm-1', assetId: 'ast-1', status: MaintenanceStatus.IN_PROGRESS },
+      record: {
+        id: 'm-1',
+        assetId: 'ast-1',
+        status: MaintenanceStatus.IN_PROGRESS,
+      },
       asset: { id: 'ast-1', status: AssetStatus.RETIRED },
     });
     await service.updateStatus('m-1', MaintenanceStatus.COMPLETED);
@@ -125,7 +156,9 @@ describe('MaintenanceService.updateStatus', () => {
 describe('MaintenanceService.create asset checks', () => {
   it('rejects an unknown asset', async () => {
     const { service, assets } = build({});
-    assets.findById.mockRejectedValue(new NotFoundException('Asset x not found'));
+    assets.findById.mockRejectedValue(
+      new NotFoundException('Asset x not found'),
+    );
     await expect(
       service.create({ assetId: 'x', title: 'Fix' } as any),
     ).rejects.toThrow(NotFoundException);

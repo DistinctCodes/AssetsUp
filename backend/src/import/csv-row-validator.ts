@@ -81,7 +81,10 @@ export function validateRow(
     const value = (values[index] ?? '').trim();
     record[column.name] = value;
     if (column.required && value.length === 0) {
-      errors.push({ column: column.name, message: `${column.name} is required` });
+      errors.push({
+        column: column.name,
+        message: `${column.name} is required`,
+      });
       return;
     }
     if (column.maxLength !== undefined && value.length > column.maxLength) {
@@ -114,7 +117,8 @@ export function buildImportPlan(
   const rows = parseCsvRows(text);
   const [header, ...dataRows] = rows;
   const headers = (header ?? []).map((name) => name.trim());
-  const resolved: ImportColumn[] = columns.length > 0 ? columns : headers.map((name) => ({ name }));
+  const resolved: ImportColumn[] =
+    columns.length > 0 ? columns : headers.map((name) => ({ name }));
 
   const valid: ValidRow[] = [];
   const invalid: InvalidRow[] = [];

@@ -50,7 +50,8 @@ export function expiryStatus(
   if (date === null) return 'PERPETUAL';
   const days = daysUntilExpiry(date, options.now ?? new Date()) as number;
   if (days < 0) return 'EXPIRED';
-  if (days <= (options.warningDays ?? DEFAULT_EXPIRY_WARNING_DAYS)) return 'EXPIRING';
+  if (days <= (options.warningDays ?? DEFAULT_EXPIRY_WARNING_DAYS))
+    return 'EXPIRING';
   return 'ACTIVE';
 }
 
@@ -60,8 +61,12 @@ export function severityFor(daysRemaining: number): ExpirySeverity {
   return 'WARNING';
 }
 
-export function buildExpiryMessage(licenseName: string, daysRemaining: number): string {
-  if (daysRemaining < 0) return `${licenseName} expired ${Math.abs(daysRemaining)} day(s) ago`;
+export function buildExpiryMessage(
+  licenseName: string,
+  daysRemaining: number,
+): string {
+  if (daysRemaining < 0)
+    return `${licenseName} expired ${Math.abs(daysRemaining)} day(s) ago`;
   if (daysRemaining === 0) return `${licenseName} expires today`;
   return `${licenseName} expires in ${daysRemaining} day(s)`;
 }

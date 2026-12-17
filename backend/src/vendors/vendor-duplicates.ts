@@ -30,7 +30,10 @@ export function normalizeName(value: string): string {
     .normalize('NFKD')
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
-    .filter((part) => part.length > 0 && part !== 'llc' && part !== 'inc' && part !== 'ltd')
+    .filter(
+      (part) =>
+        part.length > 0 && part !== 'llc' && part !== 'inc' && part !== 'ltd',
+    )
     .sort()
     .join(' ');
 }
@@ -40,11 +43,18 @@ export function normalizeEmail(value: string | null | undefined): string {
 }
 
 export function normalizePhone(value: string | null | undefined): string {
-  return typeof value === 'string' ? value.replace(/[^0-9]/g, '').replace(/^0+/, '') : '';
+  return typeof value === 'string'
+    ? value.replace(/[^0-9]/g, '').replace(/^0+/, '')
+    : '';
 }
 
 export function normalizeTaxId(value: string | null | undefined): string {
-  return typeof value === 'string' ? value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+  return typeof value === 'string'
+    ? value
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+    : '';
 }
 
 function jaccard(left: string, right: string): number {
@@ -77,28 +87,48 @@ export function detectDuplicates(
     const code = candidate.code?.trim().toUpperCase() ?? '';
     const vendorCode = vendor.code?.trim().toUpperCase() ?? '';
     if (code.length > 0 && code === vendorCode) {
-      matches.push({ vendorId: vendor.id ?? null, field: 'code', confidence: 1, reason: 'Vendor code already in use' });
+      matches.push({
+        vendorId: vendor.id ?? null,
+        field: 'code',
+        confidence: 1,
+        reason: 'Vendor code already in use',
+      });
       continue;
     }
 
     const taxId = normalizeTaxId(candidate.taxId);
     const vendorTaxId = normalizeTaxId(vendor.taxId);
     if (taxId.length > 0 && taxId === vendorTaxId) {
-      matches.push({ vendorId: vendor.id ?? null, field: 'taxId', confidence: 1, reason: 'Tax id already registered' });
+      matches.push({
+        vendorId: vendor.id ?? null,
+        field: 'taxId',
+        confidence: 1,
+        reason: 'Tax id already registered',
+      });
       continue;
     }
 
     const email = normalizeEmail(candidate.email);
     const vendorEmail = normalizeEmail(vendor.email);
     if (email.length > 0 && email === vendorEmail) {
-      matches.push({ vendorId: vendor.id ?? null, field: 'email', confidence: 1, reason: 'Email already registered' });
+      matches.push({
+        vendorId: vendor.id ?? null,
+        field: 'email',
+        confidence: 1,
+        reason: 'Email already registered',
+      });
       continue;
     }
 
     const phone = normalizePhone(candidate.phone);
     const vendorPhone = normalizePhone(vendor.phone);
     if (phone.length > 0 && phone.length >= 7 && phone === vendorPhone) {
-      matches.push({ vendorId: vendor.id ?? null, field: 'phone', confidence: 0.95, reason: 'Phone number already registered' });
+      matches.push({
+        vendorId: vendor.id ?? null,
+        field: 'phone',
+        confidence: 0.95,
+        reason: 'Phone number already registered',
+      });
       continue;
     }
 
@@ -126,6 +156,8 @@ export function duplicateMessage(
   vendors: ReadonlyArray<VendorCandidate> = [],
 ): string | null {
   if (!result.duplicate || result.match === null) return null;
-  const label = vendors.find((vendor) => vendor.id === result.match?.vendorId)?.name;
+  const label = vendors.find(
+    (vendor) => vendor.id === result.match?.vendorId,
+  )?.name;
   return `Possible duplicate of ${label ?? 'an existing vendor'}: ${result.match.reason}`;
 }

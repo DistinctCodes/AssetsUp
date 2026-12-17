@@ -4,9 +4,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Trigram GIN indexes so `ILIKE '%term%'` searches on assets (#1585) don't
  * scan the whole table. Requires the `pg_trgm` extension.
  */
-export class AddAssetSearchTrigramIndexes1760100000000
-  implements MigrationInterface
-{
+export class AddAssetSearchTrigramIndexes1760100000000 implements MigrationInterface {
   name = 'AddAssetSearchTrigramIndexes1760100000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

@@ -13,8 +13,12 @@ describe('SlidingWindowRateLimiter', () => {
   });
 
   it('allows requests up to the limit', () => {
-    let now = 0;
-    const limiter = new SlidingWindowRateLimiter({ limit: 3, windowMs: 1_000, now: () => now });
+    const now = 0;
+    const limiter = new SlidingWindowRateLimiter({
+      limit: 3,
+      windowMs: 1_000,
+      now: () => now,
+    });
     expect(limiter.consume('a').allowed).toBe(true);
     expect(limiter.consume('a').allowed).toBe(true);
     const last = limiter.consume('a');
@@ -24,7 +28,11 @@ describe('SlidingWindowRateLimiter', () => {
 
   it('blocks once the limit is exceeded and reports when to retry', () => {
     let now = 0;
-    const limiter = new SlidingWindowRateLimiter({ limit: 2, windowMs: 1_000, now: () => now });
+    const limiter = new SlidingWindowRateLimiter({
+      limit: 2,
+      windowMs: 1_000,
+      now: () => now,
+    });
     limiter.consume('a');
     now = 100;
     limiter.consume('a');
@@ -37,7 +45,11 @@ describe('SlidingWindowRateLimiter', () => {
 
   it('lets requests through again once the window slides', () => {
     let now = 0;
-    const limiter = new SlidingWindowRateLimiter({ limit: 1, windowMs: 1_000, now: () => now });
+    const limiter = new SlidingWindowRateLimiter({
+      limit: 1,
+      windowMs: 1_000,
+      now: () => now,
+    });
     expect(limiter.consume('a').allowed).toBe(true);
     expect(limiter.consume('a').allowed).toBe(false);
     now = 1_001;
@@ -45,8 +57,12 @@ describe('SlidingWindowRateLimiter', () => {
   });
 
   it('tracks each caller separately', () => {
-    let now = 0;
-    const limiter = new SlidingWindowRateLimiter({ limit: 1, windowMs: 1_000, now: () => now });
+    const now = 0;
+    const limiter = new SlidingWindowRateLimiter({
+      limit: 1,
+      windowMs: 1_000,
+      now: () => now,
+    });
     expect(limiter.consume('a').allowed).toBe(true);
     expect(limiter.consume('b').allowed).toBe(true);
     expect(limiter.consume('a').allowed).toBe(false);
@@ -54,16 +70,24 @@ describe('SlidingWindowRateLimiter', () => {
   });
 
   it('shares one bucket when the caller is unknown', () => {
-    let now = 0;
-    const limiter = new SlidingWindowRateLimiter({ limit: 1, windowMs: 1_000, now: () => now });
+    const now = 0;
+    const limiter = new SlidingWindowRateLimiter({
+      limit: 1,
+      windowMs: 1_000,
+      now: () => now,
+    });
     expect(limiter.consume().allowed).toBe(true);
     expect(limiter.consume(null).allowed).toBe(false);
     expect(limiter.consume('').allowed).toBe(false);
   });
 
   it('resets a single caller or all of them', () => {
-    let now = 0;
-    const limiter = new SlidingWindowRateLimiter({ limit: 1, windowMs: 1_000, now: () => now });
+    const now = 0;
+    const limiter = new SlidingWindowRateLimiter({
+      limit: 1,
+      windowMs: 1_000,
+      now: () => now,
+    });
     limiter.consume('a');
     limiter.consume('b');
     limiter.reset('a');
@@ -74,7 +98,11 @@ describe('SlidingWindowRateLimiter', () => {
 
   it('prunes buckets that have gone quiet', () => {
     let now = 0;
-    const limiter = new SlidingWindowRateLimiter({ limit: 5, windowMs: 1_000, now: () => now });
+    const limiter = new SlidingWindowRateLimiter({
+      limit: 5,
+      windowMs: 1_000,
+      now: () => now,
+    });
     limiter.consume('a');
     now = 5_000;
     expect(limiter.prune()).toBe(1);

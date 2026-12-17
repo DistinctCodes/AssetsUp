@@ -24,7 +24,8 @@ export const DEFAULT_MAX_OCCURRENCES = 100;
 
 function toDate(value: Date | string | null | undefined): Date | null {
   if (value === null || value === undefined) return null;
-  const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  const date =
+    value instanceof Date ? new Date(value.getTime()) : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
@@ -33,12 +34,18 @@ function addMonths(date: Date, months: number): Date {
   const day = result.getUTCDate();
   result.setUTCDate(1);
   result.setUTCMonth(result.getUTCMonth() + months);
-  const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
+  const lastDay = new Date(
+    Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0),
+  ).getUTCDate();
   result.setUTCDate(Math.min(day, lastDay));
   return result;
 }
 
-export function advance(date: Date, frequency: RecurrenceFrequency, interval = 1): Date {
+export function advance(
+  date: Date,
+  frequency: RecurrenceFrequency,
+  interval = 1,
+): Date {
   const step = Math.max(1, Math.floor(interval));
   const result = new Date(date.getTime());
   switch (frequency) {
@@ -77,7 +84,8 @@ export function generateOccurrences(
   let current = first;
   while (occurrences.length < limit) {
     if (until !== null && current.getTime() > until.getTime()) break;
-    if (current.getTime() >= now.getTime()) occurrences.push(new Date(current.getTime()));
+    if (current.getTime() >= now.getTime())
+      occurrences.push(new Date(current.getTime()));
     current = advance(current, rule.frequency, rule.interval);
   }
   return occurrences;
@@ -88,5 +96,8 @@ export function nextOccurrence(
   rule: RecurrenceRule,
   options: RecurrenceOptions = {},
 ): Date | null {
-  return generateOccurrences(start, rule, { ...options, maxOccurrences: 1 })[0] ?? null;
+  return (
+    generateOccurrences(start, rule, { ...options, maxOccurrences: 1 })[0] ??
+    null
+  );
 }

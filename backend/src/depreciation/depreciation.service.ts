@@ -24,7 +24,12 @@ export class DepreciationService {
 
   getSchedule(asset: Asset): DepreciationScheduleEntryDto[] {
     const method = asset.depreciationMethod;
-    if (!method || method === 'NONE' || !asset.usefulLifeMonths || !asset.purchaseDate) {
+    if (
+      !method ||
+      method === 'NONE' ||
+      !asset.usefulLifeMonths ||
+      !asset.purchaseDate
+    ) {
       return [];
     }
 
@@ -110,7 +115,9 @@ export class DepreciationService {
     return schedule[schedule.length - 1].closingValue;
   }
 
-  async getAssetDepreciation(id: string): Promise<AssetDepreciationResponseDto> {
+  async getAssetDepreciation(
+    id: string,
+  ): Promise<AssetDepreciationResponseDto> {
     const asset = await this.findAssetOrThrow(id);
     return {
       assetId: asset.id,
@@ -120,7 +127,8 @@ export class DepreciationService {
       purchaseDate: asset.purchaseDate ?? null,
       depreciationMethod: asset.depreciationMethod ?? null,
       usefulLifeMonths: asset.usefulLifeMonths ?? null,
-      salvageValue: asset.salvageValue != null ? Number(asset.salvageValue) : null,
+      salvageValue:
+        asset.salvageValue != null ? Number(asset.salvageValue) : null,
       currentBookValue: this.getCurrentBookValue(asset),
       schedule: this.getSchedule(asset),
     };
@@ -180,12 +188,14 @@ export class DepreciationService {
       totalAccumulatedDepreciation: round(totalAccumulatedDepreciation),
       monthlyDepreciationExpense: round(monthlyDepreciationExpense),
       assetCount: allDepreciatingAssets.length,
-      byCategory: Array.from(categoryMap.entries()).map(([categoryId, data]) => ({
-        categoryId,
-        categoryName: data.categoryName,
-        bookValue: round(data.bookValue),
-        assetCount: data.assetCount,
-      })),
+      byCategory: Array.from(categoryMap.entries()).map(
+        ([categoryId, data]) => ({
+          categoryId,
+          categoryName: data.categoryName,
+          bookValue: round(data.bookValue),
+          assetCount: data.assetCount,
+        }),
+      ),
     };
   }
 }

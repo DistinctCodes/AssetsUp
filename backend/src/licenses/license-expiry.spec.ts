@@ -11,7 +11,12 @@ import {
 const NOW = new Date('2026-01-10T00:00:00.000Z');
 const options = { now: NOW, warningDays: DEFAULT_EXPIRY_WARNING_DAYS };
 
-function license(id: string, name: string, expiryDate: string | null, isActive = true) {
+function license(
+  id: string,
+  name: string,
+  expiryDate: string | null,
+  isActive = true,
+) {
   return { id, name, expiryDate, isActive };
 }
 
@@ -57,9 +62,9 @@ describe('expiryStatus', () => {
   });
 
   it('respects a custom warning window', () => {
-    expect(expiryStatus('2026-01-20T00:00:00.000Z', { now: NOW, warningDays: 5 })).toBe(
-      'ACTIVE',
-    );
+    expect(
+      expiryStatus('2026-01-20T00:00:00.000Z', { now: NOW, warningDays: 5 }),
+    ).toBe('ACTIVE');
   });
 });
 
@@ -73,9 +78,13 @@ describe('severityFor', () => {
 
 describe('buildExpiryMessage', () => {
   it('describes past, present and future expiries', () => {
-    expect(buildExpiryMessage('Photoshop', -2)).toBe('Photoshop expired 2 day(s) ago');
+    expect(buildExpiryMessage('Photoshop', -2)).toBe(
+      'Photoshop expired 2 day(s) ago',
+    );
     expect(buildExpiryMessage('Photoshop', 0)).toBe('Photoshop expires today');
-    expect(buildExpiryMessage('Photoshop', 5)).toBe('Photoshop expires in 5 day(s)');
+    expect(buildExpiryMessage('Photoshop', 5)).toBe(
+      'Photoshop expires in 5 day(s)',
+    );
   });
 });
 
@@ -90,7 +99,9 @@ describe('buildExpiryNotifications', () => {
   ];
 
   it('notifies only about licenses inside the warning window', () => {
-    const ids = buildExpiryNotifications(licenses, options).map((n) => n.licenseId);
+    const ids = buildExpiryNotifications(licenses, options).map(
+      (n) => n.licenseId,
+    );
     expect(ids).toEqual(['l5', 'l4', 'l3']);
   });
 
@@ -101,7 +112,9 @@ describe('buildExpiryNotifications', () => {
   });
 
   it('skips perpetual and inactive licenses', () => {
-    const ids = buildExpiryNotifications(licenses, options).map((n) => n.licenseId);
+    const ids = buildExpiryNotifications(licenses, options).map(
+      (n) => n.licenseId,
+    );
     expect(ids).not.toContain('l1');
     expect(ids).not.toContain('l2');
     expect(ids).not.toContain('l6');
@@ -115,7 +128,12 @@ describe('buildExpiryNotifications', () => {
   });
 
   it('returns nothing when every license is healthy', () => {
-    expect(buildExpiryNotifications([license('l1', 'Healthy', '2026-06-01T00:00:00.000Z')], options)).toEqual([]);
+    expect(
+      buildExpiryNotifications(
+        [license('l1', 'Healthy', '2026-06-01T00:00:00.000Z')],
+        options,
+      ),
+    ).toEqual([]);
   });
 
   it('handles an empty list', () => {

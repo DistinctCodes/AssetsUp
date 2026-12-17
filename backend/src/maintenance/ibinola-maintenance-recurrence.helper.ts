@@ -24,7 +24,8 @@ export function computeNextMaintenanceDate(
 ): Date | null {
   const candidate = nextOccurrence(referenceDate, recurrence, { now });
   if (candidate) return candidate;
-  const base = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const base =
+    referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
   if (Number.isNaN(base.getTime())) return null;
   return advance(base, recurrence.frequency, recurrence.interval ?? 1);
 }
@@ -34,7 +35,11 @@ export function scheduleNextRecurringMaintenance(
   now: Date = new Date(),
 ): ScheduledMaintenanceRecord | null {
   if (!seed?.recurrence) return null;
-  const scheduledDate = computeNextMaintenanceDate(seed.referenceDate, seed.recurrence, now);
+  const scheduledDate = computeNextMaintenanceDate(
+    seed.referenceDate,
+    seed.recurrence,
+    now,
+  );
   if (!scheduledDate) return null;
   return {
     title: seed.title,

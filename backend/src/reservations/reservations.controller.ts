@@ -67,7 +67,12 @@ export class ReservationsController {
     @Body() body: CancelReservationDto,
     @GetUser() user: User,
   ) {
-    return this.reservationsService.cancel(id, user.id, user.role, body?.reason);
+    return this.reservationsService.cancel(
+      id,
+      user.id,
+      user.role,
+      body?.reason,
+    );
   }
 
   @Patch(':id/confirm')

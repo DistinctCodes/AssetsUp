@@ -6,7 +6,10 @@ function build(users: Array<{ id: string }> = []) {
   const notifications = { create: jest.fn().mockResolvedValue({}) };
   const userRepo = { find: jest.fn().mockResolvedValue(users) };
   return {
-    listener: new NotificationEventsListener(notifications as any, userRepo as any),
+    listener: new NotificationEventsListener(
+      notifications as any,
+      userRepo as any,
+    ),
     notifications,
     userRepo,
   };
@@ -61,13 +64,20 @@ describe('NotificationEventsListener', () => {
   });
 
   describe('reservations', () => {
-    const reservation = { id: 'r-1', assetId: 'a-1', reservedByUserId: 'owner' };
+    const reservation = {
+      id: 'r-1',
+      assetId: 'a-1',
+      reservedByUserId: 'owner',
+    };
 
     it('notifies the owner when a reservation is confirmed', async () => {
       const { listener, notifications } = build();
       await listener.onReservationConfirmed({ reservation });
       expect(notifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: 'owner', title: 'Reservation confirmed' }),
+        expect.objectContaining({
+          userId: 'owner',
+          title: 'Reservation confirmed',
+        }),
       );
     });
 
@@ -91,7 +101,10 @@ describe('NotificationEventsListener', () => {
 
   describe('maintenance.due', () => {
     it('notifies the assignee and the department managers once each', async () => {
-      const { listener, notifications } = build([{ id: 'mgr-1' }, { id: 'assignee' }]);
+      const { listener, notifications } = build([
+        { id: 'mgr-1' },
+        { id: 'assignee' },
+      ]);
       await listener.onMaintenanceDue({
         maintenanceId: 'm-1',
         assetId: 'a-1',
@@ -101,9 +114,13 @@ describe('NotificationEventsListener', () => {
         scheduledDate: '2026-02-01',
       });
 
-      const recipients = notifications.create.mock.calls.map((c) => c[0].userId).sort();
+      const recipients = notifications.create.mock.calls
+        .map((c) => c[0].userId)
+        .sort();
       expect(recipients).toEqual(['assignee', 'mgr-1']);
-      expect(notifications.create.mock.calls[0][0].type).toBe(NotificationType.ALERT);
+      expect(notifications.create.mock.calls[0][0].type).toBe(
+        NotificationType.ALERT,
+      );
     });
 
     it('notifies only the assignee when the asset has no department', async () => {

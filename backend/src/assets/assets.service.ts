@@ -40,7 +40,7 @@ import { TransferAssetDto } from './dto/transfer-asset.dto';
 
 /** A domain event to publish once the transaction that produced it has committed. */
 interface PendingEvent {
-  name: 'asset.status_changed' | 'asset.transferred';
+  name: 'asset.created' | 'asset.status_changed' | 'asset.transferred';
   payload: Record<string, unknown>;
 }
 
@@ -176,6 +176,13 @@ export class AssetsService {
     });
     const saved = await this.assetRepo.save(asset);
     await this.invalidateReportsCache();
+    // Domain event: webhook subscriptions (and any other listener) learn that
+    // an asset now exists. Emitted after the row is durably saved.
+    this.eventEmitter.emit('asset.created', {
+      id: saved.id,
+      assetTag: saved.assetTag,
+      name: saved.name,
+    });
     return saved;
   }
 

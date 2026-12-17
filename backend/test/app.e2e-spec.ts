@@ -5,7 +5,8 @@ import * as request from 'supertest';
 
 // Defaults match the Postgres service container in CI; override locally via env.
 process.env.JWT_SECRET ??= 'e2e-jwt-secret-that-is-at-least-32-chars';
-process.env.JWT_REFRESH_SECRET ??= 'e2e-refresh-secret-that-is-at-least-32-chars';
+process.env.JWT_REFRESH_SECRET ??=
+  'e2e-refresh-secret-that-is-at-least-32-chars';
 process.env.BCRYPT_ROUNDS ??= '4';
 process.env.DB_HOST ??= 'localhost';
 process.env.DB_PORT ??= '5432';
@@ -14,7 +15,7 @@ process.env.DB_PASSWORD ??= 'postgres';
 process.env.DB_DATABASE ??= 'assetsup_test';
 
 // Imported after the env defaults above so AppModule reads them.
-// eslint-disable-next-line import/first
+// eslint-disable-next-line
 import { AppModule } from '../src/app.module';
 
 describe('API (e2e)', () => {
@@ -31,7 +32,9 @@ describe('API (e2e)', () => {
     app = moduleRef.createNestApplication();
     // Mirror main.ts so guards, pipes and the response envelope are real.
     app.setGlobalPrefix('api');
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
     await app.init();
     // The app runs with synchronize:false and the repo has no baseline
     // migration, so build the schema directly for the throwaway test DB.

@@ -10,7 +10,10 @@ import { Department } from './entities/department.entity';
 import { Asset } from '../assets/entities/asset.entity';
 import { User } from '../users/entities/user.entity';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { PaginationQueryDto, PaginatedResponse } from '../common/dto/pagination.dto';
+import {
+  PaginationQueryDto,
+  PaginatedResponse,
+} from '../common/dto/pagination.dto';
 
 @Injectable()
 export class DepartmentsService {
@@ -24,7 +27,9 @@ export class DepartmentsService {
     @Optional() private readonly auditLogsService?: AuditLogsService,
   ) {}
 
-  async findAll(query: PaginationQueryDto): Promise<PaginatedResponse<Department>> {
+  async findAll(
+    query: PaginationQueryDto,
+  ): Promise<PaginatedResponse<Department>> {
     const { page = 1, limit = 20, search } = query;
     const where = search ? { name: ILike(`%${search}%`) } : {};
     const [items, total] = await this.deptRepo.findAndCount({

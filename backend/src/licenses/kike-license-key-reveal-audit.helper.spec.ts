@@ -1,4 +1,7 @@
-import { buildLicenseRevealAudit, canRevealLicenseKey } from './kike-license-key-reveal-audit.helper';
+import {
+  buildLicenseRevealAudit,
+  canRevealLicenseKey,
+} from './kike-license-key-reveal-audit.helper';
 
 describe('kike-license-key-reveal-audit.helper', () => {
   it('allows only ADMIN and MANAGER to reveal keys', () => {

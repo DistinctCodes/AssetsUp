@@ -55,6 +55,9 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     LocationsModule,
     CategoriesModule,
     AssetsLifecycleModule,
+    // Mounted before AssetsModule so the literal /assets/import and
+    // /assets/import-template routes are registered ahead of /assets/:id.
+    ImportModule,
     AssetsModule,
     MaintenanceModule,
     TransfersModule,

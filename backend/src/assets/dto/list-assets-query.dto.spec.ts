@@ -19,7 +19,9 @@ describe('ListAssetsQueryDto', () => {
   });
 
   it('rejects non-whitelisted sort columns and directions', async () => {
-    expect((await check({ sortBy: 'serialNumber; DROP' })).length).toBeGreaterThan(0);
+    expect(
+      (await check({ sortBy: 'serialNumber; DROP' })).length,
+    ).toBeGreaterThan(0);
     expect((await check({ sortOrder: 'sideways' })).length).toBeGreaterThan(0);
   });
 

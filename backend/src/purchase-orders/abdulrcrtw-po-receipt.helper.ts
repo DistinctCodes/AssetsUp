@@ -59,7 +59,10 @@ export function planPurchaseOrderReceipt(params: {
   const stockMovements: PlannedStockMovement[] = [];
 
   for (const input of params.receipt.lineItems) {
-    if (!Number.isInteger(input.receivedQuantity) || input.receivedQuantity < 0) {
+    if (
+      !Number.isInteger(input.receivedQuantity) ||
+      input.receivedQuantity < 0
+    ) {
       throw new Error(`Invalid received quantity for ${input.lineItemId}`);
     }
     const li = byId.get(input.lineItemId);
@@ -67,7 +70,9 @@ export function planPurchaseOrderReceipt(params: {
     const previous = li.receivedQuantity ?? 0;
     const nextReceived = previous + input.receivedQuantity;
     if (nextReceived > li.quantity) {
-      throw new Error(`Received quantity exceeds ordered quantity for ${input.lineItemId}`);
+      throw new Error(
+        `Received quantity exceeds ordered quantity for ${input.lineItemId}`,
+      );
     }
     lineUpdates.push({ lineItemId: li.id, receivedQuantity: nextReceived });
     if (input.receivedQuantity > 0 && li.kind === 'ASSET') {
@@ -81,7 +86,11 @@ export function planPurchaseOrderReceipt(params: {
         assetCategoryId: li.assetCategoryId ?? null,
       });
     }
-    if (input.receivedQuantity > 0 && li.kind === 'CONSUMABLE' && li.inventoryItemId) {
+    if (
+      input.receivedQuantity > 0 &&
+      li.kind === 'CONSUMABLE' &&
+      li.inventoryItemId
+    ) {
       stockMovements.push({
         lineItemId: li.id,
         inventoryItemId: li.inventoryItemId,
@@ -99,7 +108,9 @@ export function planPurchaseOrderReceipt(params: {
   });
 
   return {
-    status: allReceived ? 'RECEIVED' : ('PARTIALLY_RECEIVED' as PurchaseOrderStatus),
+    status: allReceived
+      ? 'RECEIVED'
+      : ('PARTIALLY_RECEIVED' as PurchaseOrderStatus),
     lineUpdates,
     assetsToCreate,
     stockMovements,

@@ -24,11 +24,15 @@ export function escapeHtml(value: unknown): string {
 
 /** Collapses newlines so a value can't inject extra headers via the subject. */
 export function singleLine(value: unknown): string {
-  return String(value).replace(/[\r\n  ]+/g, ' ').trim();
+  return String(value)
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
 }
 
 const field = (value: unknown, fallback: string): string =>
-  value === undefined || value === null || value === '' ? fallback : String(value);
+  value === undefined || value === null || value === ''
+    ? fallback
+    : String(value);
 
 /**
  * Renders a template + context into subject, HTML and plain-text bodies.
@@ -47,7 +51,10 @@ export function renderTemplate(
       const name = field(context.name, 'there');
       return {
         subject: 'Welcome to AssetsUp',
-        html: layout('Welcome', `<p>Hi ${escapeHtml(name)}, your account is ready.</p>`),
+        html: layout(
+          'Welcome',
+          `<p>Hi ${escapeHtml(name)}, your account is ready.</p>`,
+        ),
         text: `Hi ${name}, your account is ready.\n\nAssetsUp`,
       };
     }
@@ -55,7 +62,9 @@ export function renderTemplate(
       const assetName = field(context.assetName, 'an asset');
       const decision = field(context.decision, 'updated');
       return {
-        subject: singleLine(`Asset transfer ${field(context.decision, 'update')}`),
+        subject: singleLine(
+          `Asset transfer ${field(context.decision, 'update')}`,
+        ),
         html: layout(
           'Transfer decision',
           `<p>Your transfer request for <b>${escapeHtml(assetName)}</b> was <b>${escapeHtml(decision)}</b>.</p>`,

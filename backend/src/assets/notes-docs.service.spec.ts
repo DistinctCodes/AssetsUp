@@ -9,18 +9,29 @@ function fakeRepo() {
       rows.push(row);
       return row;
     }),
-    find: jest.fn(async ({ where }) => rows.filter((r) => r.assetId === where.assetId)),
-    findOne: jest.fn(async ({ where }) => rows.find((r) => r.id === where.id) ?? null),
+    find: jest.fn(async ({ where }) =>
+      rows.filter((r) => r.assetId === where.assetId),
+    ),
+    findOne: jest.fn(
+      async ({ where }) => rows.find((r) => r.id === where.id) ?? null,
+    ),
     delete: jest.fn(),
   };
 }
 
 describe('NotesDocsService', () => {
   it('creates and lists notes and documents per asset', async () => {
-    const service = new NotesDocsService(fakeRepo() as never, fakeRepo() as never);
+    const service = new NotesDocsService(
+      fakeRepo() as never,
+      fakeRepo() as never,
+    );
 
     await service.addNote('a1', 'Needs a battery', 'u1');
-    await service.addDocument({ assetId: 'a1', title: 'Warranty', uploadedByUserId: 'u1' });
+    await service.addDocument({
+      assetId: 'a1',
+      title: 'Warranty',
+      uploadedByUserId: 'u1',
+    });
 
     expect(await service.listNotes('a1')).toHaveLength(1);
     expect(await service.listDocuments('a1')).toHaveLength(1);

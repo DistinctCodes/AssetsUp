@@ -1,11 +1,13 @@
-import { applySeatUnassign, canDeleteLicense } from './kike-license-seat-integrity.helper';
+import {
+  applySeatUnassign,
+  canDeleteLicense,
+} from './kike-license-seat-integrity.helper';
 
 describe('kike-license-seat-integrity.helper', () => {
   it('blocks delete when seats are in use', () => {
-    const result = canDeleteLicense(
-      { id: 'lic-1', seatsUsed: 1 },
-      [{ id: 'as-1', licenseId: 'lic-1', active: true }],
-    );
+    const result = canDeleteLicense({ id: 'lic-1', seatsUsed: 1 }, [
+      { id: 'as-1', licenseId: 'lic-1', active: true },
+    ]);
     expect(result.ok).toBe(false);
   });
 

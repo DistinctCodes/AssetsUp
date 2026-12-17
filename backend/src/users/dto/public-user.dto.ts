@@ -14,7 +14,10 @@ export interface PublicUserRef {
 }
 
 export function toPublicUserRef(
-  user: Pick<User, 'id' | 'firstName' | 'lastName' | 'email'> | null | undefined,
+  user:
+    | Pick<User, 'id' | 'firstName' | 'lastName' | 'email'>
+    | null
+    | undefined,
 ): PublicUserRef | null {
   if (!user) return null;
   return {

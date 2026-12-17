@@ -55,28 +55,46 @@ describe('computeBackoffDelayMs', () => {
   });
 
   it('caps the delay', () => {
-    expect(computeBackoffDelayMs(20, { baseDelayMs: 100, maxDelayMs: 1_000, jitter: 0 })).toBe(
-      1_000,
-    );
+    expect(
+      computeBackoffDelayMs(20, {
+        baseDelayMs: 100,
+        maxDelayMs: 1_000,
+        jitter: 0,
+      }),
+    ).toBe(1_000);
     expect(DEFAULT_MAX_DELAY_MS).toBe(5_000);
   });
 
   it('applies bounded jitter deterministically when a random source is given', () => {
-    const delay = computeBackoffDelayMs(1, { baseDelayMs: 100, jitter: 0.2, random: () => 0 });
+    const delay = computeBackoffDelayMs(1, {
+      baseDelayMs: 100,
+      jitter: 0.2,
+      random: () => 0,
+    });
     expect(delay).toBe(80);
-    expect(computeBackoffDelayMs(1, { baseDelayMs: 100, jitter: 0.2, random: () => 1 })).toBe(
-      100,
-    );
+    expect(
+      computeBackoffDelayMs(1, {
+        baseDelayMs: 100,
+        jitter: 0.2,
+        random: () => 1,
+      }),
+    ).toBe(100);
   });
 
   it('never returns a negative delay', () => {
-    const delay = computeBackoffDelayMs(1, { baseDelayMs: 100, jitter: 5, random: () => 0 });
+    const delay = computeBackoffDelayMs(1, {
+      baseDelayMs: 100,
+      jitter: 5,
+      random: () => 0,
+    });
     expect(delay).toBeGreaterThanOrEqual(0);
   });
 
   it('falls back to the first attempt for invalid input', () => {
     expect(computeBackoffDelayMs(0, { baseDelayMs: 100, jitter: 0 })).toBe(100);
-    expect(computeBackoffDelayMs(Number.NaN, { baseDelayMs: 100, jitter: 0 })).toBe(100);
+    expect(
+      computeBackoffDelayMs(Number.NaN, { baseDelayMs: 100, jitter: 0 }),
+    ).toBe(100);
   });
 });
 
@@ -121,7 +139,9 @@ describe('withRetry', () => {
     const operation = jest.fn(async () => {
       throw networkError('ETIMEDOUT');
     });
-    await expect(withRetry(operation, { sleep, maxAttempts: 3 })).rejects.toThrow('ETIMEDOUT');
+    await expect(
+      withRetry(operation, { sleep, maxAttempts: 3 }),
+    ).rejects.toThrow('ETIMEDOUT');
     expect(operation).toHaveBeenCalledTimes(3);
   });
 
@@ -130,7 +150,9 @@ describe('withRetry', () => {
     const operation = jest.fn(async () => {
       throw new Error('Bad Request');
     });
-    await expect(withRetry(operation, { sleep })).rejects.toThrow('Bad Request');
+    await expect(withRetry(operation, { sleep })).rejects.toThrow(
+      'Bad Request',
+    );
     expect(operation).toHaveBeenCalledTimes(1);
     expect(sleep).not.toHaveBeenCalled();
   });

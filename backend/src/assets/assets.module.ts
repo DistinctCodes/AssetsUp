@@ -20,7 +20,13 @@ import { StorageModule } from '../storage/storage.module';
 @Module({
   imports: [
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
-    TypeOrmModule.forFeature([Asset, Department, User, AssetNote, AssetDocument]),
+    TypeOrmModule.forFeature([
+      Asset,
+      Department,
+      User,
+      AssetNote,
+      AssetDocument,
+    ]),
     AssetsLifecycleModule,
     AssetHistoryModule,
     AuditLogsModule,

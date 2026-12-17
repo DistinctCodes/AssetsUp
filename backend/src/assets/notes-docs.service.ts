@@ -23,11 +23,16 @@ export class NotesDocsService {
   ) {}
 
   listNotes(assetId: string) {
-    return this.notes.find({ where: { assetId }, order: { createdAt: 'DESC' } });
+    return this.notes.find({
+      where: { assetId },
+      order: { createdAt: 'DESC' },
+    });
   }
 
   addNote(assetId: string, content: string, authorUserId: string) {
-    return this.notes.save(this.notes.create({ assetId, content, authorUserId }));
+    return this.notes.save(
+      this.notes.create({ assetId, content, authorUserId }),
+    );
   }
 
   listDocuments(assetId: string) {
@@ -65,9 +70,15 @@ export class NotesDocsService {
   }
 
   private assertMayDelete(ownerId: string, actor: Actor) {
-    if (ownerId === actor.id || actor.role === 'ADMIN' || actor.role === 'MANAGER') {
+    if (
+      ownerId === actor.id ||
+      actor.role === 'ADMIN' ||
+      actor.role === 'MANAGER'
+    ) {
       return;
     }
-    throw new ForbiddenException('Only the author, a manager or an admin may delete this');
+    throw new ForbiddenException(
+      'Only the author, a manager or an admin may delete this',
+    );
   }
 }

@@ -45,7 +45,8 @@ export class InventoryService {
         where: { id: itemId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!item) throw new NotFoundException(`Inventory item ${itemId} not found`);
+      if (!item)
+        throw new NotFoundException(`Inventory item ${itemId} not found`);
 
       let newQty = item.quantityOnHand;
       if (type === 'IN') newQty += quantity;
@@ -53,7 +54,9 @@ export class InventoryService {
       else newQty = quantity;
 
       if (newQty < 0) {
-        throw new BadRequestException('Movement would result in negative stock');
+        throw new BadRequestException(
+          'Movement would result in negative stock',
+        );
       }
 
       item.quantityOnHand = newQty;

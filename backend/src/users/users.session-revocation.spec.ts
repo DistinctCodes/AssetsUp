@@ -12,7 +12,11 @@ function build(user: any) {
     compare: jest.fn().mockResolvedValue(true),
     hash: jest.fn().mockResolvedValue('new-hash'),
   };
-  return { service: new UsersService(repo, audit as any, passwords), repo, audit };
+  return {
+    service: new UsersService(repo, audit as any, passwords),
+    repo,
+    audit,
+  };
 }
 
 const activeUser = () => ({
@@ -43,7 +47,11 @@ describe('UsersService.setActive', () => {
   });
 
   it('audits an activation and keeps an existing session untouched', async () => {
-    const { service, repo, audit } = build({ ...activeUser(), isActive: false, refreshTokenHash: null });
+    const { service, repo, audit } = build({
+      ...activeUser(),
+      isActive: false,
+      refreshTokenHash: null,
+    });
     await service.setActive('u-1', true, 'admin-1');
 
     expect(repo.save.mock.calls[0][0].isActive).toBe(true);

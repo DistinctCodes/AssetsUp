@@ -1,9 +1,17 @@
-import { buildImportPlan, parseCsvRows, validateRow, ImportColumn } from './csv-row-validator';
+import {
+  buildImportPlan,
+  parseCsvRows,
+  validateRow,
+  ImportColumn,
+} from './csv-row-validator';
 
 const COLUMNS: ImportColumn[] = [
   { name: 'name', required: true, maxLength: 50 },
   { name: 'code', required: true },
-  { name: 'email', validate: (value) => (value.includes('@') ? null : 'email must be valid') },
+  {
+    name: 'email',
+    validate: (value) => (value.includes('@') ? null : 'email must be valid'),
+  },
 ];
 
 describe('parseCsvRows', () => {
@@ -49,7 +57,10 @@ describe('parseCsvRows', () => {
 
 describe('validateRow', () => {
   it('accepts a complete row', () => {
-    const { errors, record } = validateRow(['Acme', 'AC-1', 'a@b.com'], COLUMNS);
+    const { errors, record } = validateRow(
+      ['Acme', 'AC-1', 'a@b.com'],
+      COLUMNS,
+    );
     expect(errors).toEqual([]);
     expect(record).toEqual({ name: 'Acme', code: 'AC-1', email: 'a@b.com' });
   });
@@ -63,17 +74,25 @@ describe('validateRow', () => {
   });
 
   it('reports a field that is too long', () => {
-    const { errors } = validateRow(['x'.repeat(51), 'AC-1', 'a@b.com'], COLUMNS);
+    const { errors } = validateRow(
+      ['x'.repeat(51), 'AC-1', 'a@b.com'],
+      COLUMNS,
+    );
     expect(errors[0].message).toContain('at most 50');
   });
 
   it('runs custom validators', () => {
     const { errors } = validateRow(['Acme', 'AC-1', 'nope'], COLUMNS);
-    expect(errors).toEqual([{ column: 'email', message: 'email must be valid' }]);
+    expect(errors).toEqual([
+      { column: 'email', message: 'email must be valid' },
+    ]);
   });
 
   it('reports rows with more values than columns', () => {
-    const { errors } = validateRow(['Acme', 'AC-1', 'a@b.com', 'extra'], COLUMNS);
+    const { errors } = validateRow(
+      ['Acme', 'AC-1', 'a@b.com', 'extra'],
+      COLUMNS,
+    );
     expect(errors).toHaveLength(1);
     expect(errors[0].column).toBe('row');
   });
@@ -90,7 +109,10 @@ describe('buildImportPlan', () => {
 
   it('imports the valid rows and reports the bad ones', () => {
     const plan = buildImportPlan(CSV, COLUMNS);
-    expect(plan.valid.map((row) => row.record.name)).toEqual(['Acme', 'Initech']);
+    expect(plan.valid.map((row) => row.record.name)).toEqual([
+      'Acme',
+      'Initech',
+    ]);
     expect(plan.invalid.map((row) => row.rowNumber)).toEqual([3, 4]);
     expect(plan.totalRows).toBe(4);
     expect(plan.hasErrors).toBe(true);

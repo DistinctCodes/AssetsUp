@@ -12,6 +12,8 @@ export class IndexAssetHistory1793000000000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query('DROP INDEX IF EXISTS "IDX_asset_history_asset_created"');
+    await queryRunner.query(
+      'DROP INDEX IF EXISTS "IDX_asset_history_asset_created"',
+    );
   }
 }

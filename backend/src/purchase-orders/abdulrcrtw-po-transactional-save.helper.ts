@@ -35,11 +35,19 @@ export function sumMinorUnits(values: number[]): number {
 export function buildTransactionalPoPersistPlan(draft: PoDraft): PoPersistPlan {
   if (!Array.isArray(draft.lineItems)) throw new Error('lineItems required');
   const lineItems = draft.lineItems.map((li) => {
-    if (!Number.isInteger(li.quantity) || li.quantity <= 0) throw new Error('quantity must be a positive integer');
-    if (!Number.isInteger(li.unitCostMinor) || li.unitCostMinor < 0) throw new Error('unitCostMinor must be a non-negative integer');
-    return { ...li, sku: li.sku ?? null, lineTotalMinor: li.quantity * li.unitCostMinor };
+    if (!Number.isInteger(li.quantity) || li.quantity <= 0)
+      throw new Error('quantity must be a positive integer');
+    if (!Number.isInteger(li.unitCostMinor) || li.unitCostMinor < 0)
+      throw new Error('unitCostMinor must be a non-negative integer');
+    return {
+      ...li,
+      sku: li.sku ?? null,
+      lineTotalMinor: li.quantity * li.unitCostMinor,
+    };
   });
-  const totalAmountMinor = sumMinorUnits(lineItems.map((li) => li.lineTotalMinor));
+  const totalAmountMinor = sumMinorUnits(
+    lineItems.map((li) => li.lineTotalMinor),
+  );
   return {
     purchaseOrder: {
       vendorId: draft.vendorId,

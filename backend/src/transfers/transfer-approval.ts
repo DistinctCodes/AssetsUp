@@ -8,13 +8,14 @@ export const TRANSFER_STATUSES = [
 
 export type TransferStatusValue = (typeof TRANSFER_STATUSES)[number];
 
-export const TRANSFER_TRANSITIONS: Readonly<Record<string, readonly string[]>> = {
-  PENDING: ['APPROVED', 'REJECTED', 'CANCELLED'],
-  APPROVED: ['COMPLETED', 'CANCELLED'],
-  REJECTED: [],
-  COMPLETED: [],
-  CANCELLED: [],
-};
+export const TRANSFER_TRANSITIONS: Readonly<Record<string, readonly string[]>> =
+  {
+    PENDING: ['APPROVED', 'REJECTED', 'CANCELLED'],
+    APPROVED: ['COMPLETED', 'CANCELLED'],
+    REJECTED: [],
+    COMPLETED: [],
+    CANCELLED: [],
+  };
 
 export interface ApprovalContext {
   status: string;
@@ -49,18 +50,28 @@ export function describeIllegalTransition(from: string, to: string): string {
 }
 
 export function assertTransition(from: string, to: string): void {
-  if (!canTransition(from, to)) throw new Error(describeIllegalTransition(from, to));
+  if (!canTransition(from, to))
+    throw new Error(describeIllegalTransition(from, to));
 }
 
 export function evaluateApproval(context: ApprovalContext): ApprovalDecision {
   if (!canTransition(context.status, 'APPROVED')) {
-    return { allowed: false, reason: describeIllegalTransition(context.status, 'APPROVED') };
+    return {
+      allowed: false,
+      reason: describeIllegalTransition(context.status, 'APPROVED'),
+    };
   }
   if (!context.approverUserId) {
-    return { allowed: false, reason: 'An approver is required before a transfer can be approved' };
+    return {
+      allowed: false,
+      reason: 'An approver is required before a transfer can be approved',
+    };
   }
   if (context.approverUserId === context.requestedByUserId) {
-    return { allowed: false, reason: 'Transfers cannot be approved by the requesting user' };
+    return {
+      allowed: false,
+      reason: 'Transfers cannot be approved by the requesting user',
+    };
   }
   return { allowed: true, reason: null };
 }

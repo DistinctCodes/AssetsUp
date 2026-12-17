@@ -1,7 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import { DepartmentsService } from './departments.service';
 
-type Row = { id: string; parentDepartmentId?: string | null; name?: string; code?: string };
+type Row = {
+  id: string;
+  parentDepartmentId?: string | null;
+  name?: string;
+  code?: string;
+};
 
 /** An in-memory department table: findOne by id, count of rows, save returns the row. */
 function build(rows: Row[]) {
@@ -28,29 +33,32 @@ describe('DepartmentsService.update parent cycles', () => {
 
   it('rejects a department as its own parent', async () => {
     const { service } = build(tree());
-    await expect(service.update('A', { parentDepartmentId: 'A' })).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(
+      service.update('A', { parentDepartmentId: 'A' }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('rejects making a direct child the parent (A -> B -> A)', async () => {
     const { service, deptRepo } = build(tree());
-    await expect(service.update('A', { parentDepartmentId: 'B' })).rejects.toThrow(
-      /circular/,
-    );
+    await expect(
+      service.update('A', { parentDepartmentId: 'B' }),
+    ).rejects.toThrow(/circular/);
     expect(deptRepo.save).not.toHaveBeenCalled();
   });
 
   it('rejects making a deeper descendant the parent (A -> C)', async () => {
     const { service, deptRepo } = build(tree());
-    await expect(service.update('A', { parentDepartmentId: 'C' })).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(
+      service.update('A', { parentDepartmentId: 'C' }),
+    ).rejects.toThrow(BadRequestException);
     expect(deptRepo.save).not.toHaveBeenCalled();
   });
 
   it('allows re-parenting to an unrelated department', async () => {
-    const rows = [...tree(), { id: 'D', parentDepartmentId: null, name: 'D', code: 'D' }];
+    const rows = [
+      ...tree(),
+      { id: 'D', parentDepartmentId: null, name: 'D', code: 'D' },
+    ];
     const { service, deptRepo } = build(rows);
     await service.update('C', { parentDepartmentId: 'D' });
     expect(deptRepo.save).toHaveBeenCalledTimes(1);
@@ -70,6 +78,8 @@ describe('DepartmentsService.update parent cycles', () => {
     ];
     const { service } = build(rows);
     // Z -> X walks X -> Y -> X -> ... and must stop at the depth bound instead of looping.
-    await expect(service.update('Z', { parentDepartmentId: 'X' })).resolves.toBeDefined();
+    await expect(
+      service.update('Z', { parentDepartmentId: 'X' }),
+    ).resolves.toBeDefined();
   });
 });

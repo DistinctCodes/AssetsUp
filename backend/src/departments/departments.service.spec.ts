@@ -14,7 +14,7 @@ describe('DepartmentsService (assets and users)', () => {
     service = new DepartmentsService(deptRepo, assetRepo, userRepo);
   });
 
-  it('lists a department\'s assets, paginated', async () => {
+  it("lists a department's assets, paginated", async () => {
     assetRepo.findAndCount.mockResolvedValue([[{ id: 'a-1' }], 21]);
     const result = await service.findAssets('d-1', { page: 2, limit: 10 });
     expect(assetRepo.findAndCount).toHaveBeenCalledWith(
