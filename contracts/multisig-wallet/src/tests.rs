@@ -99,6 +99,7 @@ fn test_emergency_freeze() {
     client.initialize(&admin, &owners, &2);
 
     client.emergency_freeze(&owner1);
+    client.emergency_freeze(&owner2);
     assert!(client.is_frozen());
 
     let target = Address::generate(&env);

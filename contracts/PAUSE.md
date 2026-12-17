@@ -78,3 +78,11 @@ and `unpause_contract` did not, so pausing wrote the flag at the network's
 - `src/tests/pause.rs` — coverage of the frozen paths, the exemptions, and the
   source-parsing guard rail.
 - `src/tests/ttl.rs` — the TTL policy itself.
+
+## multisig-wallet freeze
+
+- `emergency_freeze` records one vote. The wallet freezes when more than half of
+  the owners have voted within 24 hours of the first vote.
+- Unfreezing takes a threshold-approved proposal (`propose_unfreeze`).
+- While frozen, submitting, confirming and executing transactions is rejected.
+  Governance proposals still work.

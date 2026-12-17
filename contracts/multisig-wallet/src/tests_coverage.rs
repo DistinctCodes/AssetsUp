@@ -746,17 +746,38 @@ fn get_proposal_returns_none_for_unknown_id() {
 // Freeze, unfreeze, daily limit
 // ---------------------------------------------------------------------------
 
+/// Two of the three owners are a majority.
+fn freeze(w: &Wallet) {
+    w.client.emergency_freeze(&w.owner(0));
+    w.client.emergency_freeze(&w.owner(1));
+}
+
+fn pass_proposal(w: &Wallet, id: u64) {
+    w.client.confirm_proposal(&w.owner(0), &id);
+    w.client.confirm_proposal(&w.owner(1), &id);
+}
+
+fn unfreeze(w: &Wallet) {
+    let id = w.client.propose_unfreeze(&w.owner(0));
+    pass_proposal(w, id);
+}
+
+fn set_limit(w: &Wallet, limit: u128) {
+    let id = w.client.propose_daily_limit(&w.owner(0), &limit);
+    pass_proposal(w, id);
+}
+
 #[test]
 fn freezing_blocks_submission_and_unfreezing_restores_it() {
     let env = Env::default();
     let w = wallet(&env);
 
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
     assert!(w.client.is_frozen());
 
     assert_eq!(submit_expecting_error(&w, &w.owner(0)), Error::WalletFrozen);
 
-    w.client.emergency_unfreeze(&w.owner(0));
+    unfreeze(&w);
     assert!(!w.client.is_frozen());
     assert_eq!(submit(&w, &w.owner(0)), 1);
 }
@@ -767,7 +788,7 @@ fn freezing_blocks_confirmation() {
     let w = wallet(&env);
     let tx_id = submit(&w, &w.owner(0));
 
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
 
     let res = w
         .client
@@ -782,7 +803,7 @@ fn reads_still_work_while_frozen() {
     let w = wallet(&env);
     let tx_id = submit(&w, &w.owner(0));
 
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
 
     assert!(w.client.is_frozen());
     assert_eq!(w.client.get_threshold(), 2);
@@ -802,29 +823,78 @@ fn a_non_owner_cannot_freeze_or_unfreeze() {
         .expect_err("non-owners cannot freeze");
     assert_eq!(res, Ok(Error::NotAnOwner));
 
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
     let res = w
         .client
-        .try_emergency_unfreeze(&stranger)
+        .try_propose_unfreeze(&stranger)
         .expect_err("non-owners cannot unfreeze");
     assert_eq!(res, Ok(Error::NotAnOwner));
 }
 
 #[test]
-fn set_daily_limit_stores_the_limit() {
+fn a_threshold_proposal_changes_the_daily_limit() {
+    let env = Env::default();
+    let w = wallet(&env);
+    let id = w.client.propose_daily_limit(&w.owner(0), &5_000u128);
+
+    // One confirmation is below the threshold.
+    w.client.confirm_proposal(&w.owner(0), &id);
+    assert_eq!(
+        w.client.get_proposal(&id).unwrap().status,
+        ProposalStatus::Pending
+    );
+
+    w.client.confirm_proposal(&w.owner(1), &id);
+    assert_eq!(
+        w.client.get_proposal(&id).unwrap().status,
+        ProposalStatus::Executed
+    );
+}
+
+#[test]
+fn one_owner_can_neither_freeze_nor_unfreeze() {
     let env = Env::default();
     let w = wallet(&env);
 
-    w.client.set_daily_limit(&w.owner(0), &5_000u128);
-    // No getter is exposed; the limit is observable through its effect on
-    // execution, so assert the call is accepted from an owner and rejected
-    // from a stranger.
-    let stranger = Address::generate(&env);
+    w.client.emergency_freeze(&w.owner(0));
+    assert!(!w.client.is_frozen());
+
+    w.client.emergency_freeze(&w.owner(1));
+    assert!(w.client.is_frozen());
+
+    let id = w.client.propose_unfreeze(&w.owner(0));
+    w.client.confirm_proposal(&w.owner(0), &id);
+    assert!(w.client.is_frozen());
+    w.client.confirm_proposal(&w.owner(1), &id);
+    assert!(!w.client.is_frozen());
+}
+
+#[test]
+fn a_token_transfer_with_zero_value_still_counts_against_the_limit() {
+    let env = Env::default();
+    let w = wallet(&env);
+    set_limit(&w, 1_000);
+
+    let mut params: Vec<soroban_sdk::Val> = Vec::new(&env);
+    params.push_back(w.owner(0).into_val(&env));
+    params.push_back(w.owner(1).into_val(&env));
+    params.push_back(5_000i128.into_val(&env));
+    let tx_id = w.client.submit_transaction(
+        &w.owner(0),
+        &TransactionType::Transfer,
+        &Address::generate(&env),
+        &Symbol::new(&env, "transfer"),
+        &params,
+        &3600,
+        &0,
+    );
+
+    w.client.confirm_transaction(&w.owner(0), &tx_id);
     let res = w
         .client
-        .try_set_daily_limit(&stranger, &1u128)
-        .expect_err("non-owners cannot change the limit");
-    assert_eq!(res, Ok(Error::NotAnOwner));
+        .try_confirm_transaction(&w.owner(1), &tx_id)
+        .expect_err("the transfer amount exceeds the limit");
+    assert_eq!(res, Ok(Error::DailyLimitExceeded));
 }
 
 // ---------------------------------------------------------------------------
@@ -1027,7 +1097,7 @@ fn freezing_mid_flight_blocks_confirmation_and_execution_until_unfreeze() {
     assert_eq!(in_flight.status, TransactionStatus::Pending);
 
     // Freeze mid-flight.
-    w.client.emergency_freeze(&w.owner(0));
+    freeze(&w);
     assert!(w.client.is_frozen());
 
     let res = w
@@ -1049,7 +1119,7 @@ fn freezing_mid_flight_blocks_confirmation_and_execution_until_unfreeze() {
 
     // Unfreezing restores exactly the pre-freeze behaviour, and the pending
     // transaction picks up where it left off.
-    w.client.emergency_unfreeze(&w.owner(0));
+    unfreeze(&w);
     assert!(!w.client.is_frozen());
     w.client.confirm_transaction(&w.owner(2), &tx_id);
     let done = w.client.get_transaction(&tx_id).unwrap();
@@ -1061,7 +1131,7 @@ fn freezing_mid_flight_blocks_confirmation_and_execution_until_unfreeze() {
 fn daily_limit_blocks_a_transaction_beyond_the_remaining_allowance() {
     let env = Env::default();
     let w = wallet(&env);
-    w.client.set_daily_limit(&w.owner(0), &5_000u128);
+    set_limit(&w, 5_000);
 
     // 3k executes and leaves 2k of allowance for the day.
     let first = submit_value(&w, &w.owner(0), 3_000);
@@ -1106,7 +1176,7 @@ fn daily_limit_blocks_a_transaction_beyond_the_remaining_allowance() {
 fn daily_limit_spent_resets_when_the_ledger_crosses_into_a_new_day() {
     let env = Env::default();
     let w = wallet(&env);
-    w.client.set_daily_limit(&w.owner(0), &5_000u128);
+    set_limit(&w, 5_000);
 
     let first = submit_value(&w, &w.owner(0), 3_000);
     confirm_and_execute(&w, first, 0);
