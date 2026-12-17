@@ -6,11 +6,11 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InventoryItem } from './entities/inventory-item.entity';
+import { InventoryMovement } from './entities/inventory-movement.entity';
+import { PaginationQueryDto } from '../common/dto/pagination.dto';
 
 @Injectable()
 export class InventoryService {
-  private movements = new Map<string, any[]>();
-
   constructor(
     @InjectRepository(InventoryItem)
     private readonly itemRepo: Repository<InventoryItem>,
@@ -35,36 +35,55 @@ export class InventoryService {
     itemId: string,
     type: 'IN' | 'OUT' | 'ADJUSTMENT',
     quantity: number,
-    reason?: string,
-    userId?: string,
+    reason: string | undefined,
+    userId: string,
   ) {
-    const item = await this.findById(itemId);
-    let newQty = item.quantityOnHand;
+    // The row lock makes concurrent movements queue, so two OUTs cannot both
+    // pass the stock check. The stock update and ledger row commit together.
+    return this.itemRepo.manager.transaction(async (manager) => {
+      const item = await manager.findOne(InventoryItem, {
+        where: { id: itemId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!item) throw new NotFoundException(`Inventory item ${itemId} not found`);
 
-    if (type === 'IN') newQty += quantity;
-    else if (type === 'OUT') newQty -= quantity;
-    else if (type === 'ADJUSTMENT') newQty = quantity;
+      let newQty = item.quantityOnHand;
+      if (type === 'IN') newQty += quantity;
+      else if (type === 'OUT') newQty -= quantity;
+      else newQty = quantity;
 
-    if (newQty < 0) {
-      throw new BadRequestException('Movement would result in negative stock');
-    }
+      if (newQty < 0) {
+        throw new BadRequestException('Movement would result in negative stock');
+      }
 
-    item.quantityOnHand = newQty;
-    await this.itemRepo.save(item);
+      item.quantityOnHand = newQty;
+      await manager.save(item);
+      const movement = await manager.save(
+        manager.create(InventoryMovement, {
+          itemId,
+          type,
+          quantity,
+          reason,
+          actorUserId: userId,
+        }),
+      );
 
-    const mList = this.movements.get(itemId) || [];
-    const mov = {
-      id: `m_${Date.now()}`,
-      itemId,
-      type,
-      quantity,
-      reason,
-      actorUserId: userId || 'usr-1',
-      timestamp: new Date(),
-    };
-    mList.unshift(mov);
-    this.movements.set(itemId, mList);
+      return { item, movement };
+    });
+  }
 
-    return { item, movement: mov };
+  async findMovements(itemId: string, query: PaginationQueryDto) {
+    await this.findById(itemId);
+    const { page = 1, limit = 20 } = query;
+    const [items, total] = await this.itemRepo.manager.findAndCount(
+      InventoryMovement,
+      {
+        where: { itemId },
+        order: { createdAt: 'DESC', id: 'ASC' },
+        skip: (page - 1) * limit,
+        take: limit,
+      },
+    );
+    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 }
