@@ -37,9 +37,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AssetCombobox } from "@/components/assets/asset-combobox";
 import { useMaintenanceRecords, useCreateMaintenanceRecord, useUpdateMaintenanceStatus } from "@/lib/query/hooks/useMaintenance";
-import { useAssetNames, useDepartmentsList } from "@/lib/query/hooks/useAssets";
+import { useAssets, useDepartmentsList } from "@/lib/query/hooks/useAssets";
 import {
   MaintenanceRecord,
   MaintenanceStatus,
@@ -74,8 +73,13 @@ export default function MaintenancePage() {
     from: from || undefined,
     to: to || undefined,
   });
+  const { data: assetsPage } = useAssets({ limit: 500 });
   const { data: departments = [] } = useDepartmentsList();
-  const assetMap = useAssetNames(records.map((record) => record.assetId));
+  const assetMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (assetsPage?.data ?? []).forEach((a) => map.set(a.id, a.name));
+    return map;
+  }, [assetsPage]);
 
   return (
     <div>
@@ -394,6 +398,8 @@ function CalendarView({
 }
 
 function NewMaintenanceModal({ onClose }: { onClose: () => void }) {
+  const { data: assetsPage } = useAssets({ limit: 500 });
+  const assets = assetsPage?.data ?? [];
   const createRecord = useCreateMaintenanceRecord();
 
   const [assetId, setAssetId] = useState("");
@@ -442,14 +448,17 @@ function NewMaintenanceModal({ onClose }: { onClose: () => void }) {
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
           <div className="flex flex-col gap-1">
-            <label htmlFor="mnt-asset" className="text-sm font-medium text-gray-700">Asset *</label>
-            <AssetCombobox
-              id="mnt-asset"
+            <label className="text-sm font-medium text-gray-700">Asset *</label>
+            <select
               value={assetId}
-              onChange={setAssetId}
-              aria-label="Asset"
-              placeholder="Search assets..."
-            />
+              onChange={(e) => setAssetId(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900"
+            >
+              <option value="">Select asset</option>
+              {assets.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+            </select>
           </div>
 
           <div className="flex flex-col gap-1">
