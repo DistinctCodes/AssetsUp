@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -12,6 +13,11 @@ import { License } from './entities/license.entity';
 import { LicenseSeatAssignment } from './entities/license-seat-assignment.entity';
 import { CreateLicenseDto } from './dto/create-license.dto';
 import { UpdateLicenseDto } from './dto/update-license.dto';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import {
+  buildLicenseRevealAudit,
+  canRevealLicenseKey,
+} from './kike-license-key-reveal-audit.helper';
 
 const RENEWAL_WARNING_DAYS = 30;
 
@@ -24,6 +30,7 @@ export class LicensesService {
     private readonly seatRepo: Repository<LicenseSeatAssignment>,
     private readonly dataSource: DataSource,
     @Optional() private readonly events?: EventEmitter2,
+    @Optional() private readonly auditLogsService?: AuditLogsService,
   ) {}
 
   private withRenewalFlag(license: License) {
@@ -75,13 +82,40 @@ export class LicensesService {
   }
 
   /** Returns the plaintext license key — only ever called from the explicit reveal action. */
-  async revealKey(id: string): Promise<{ licenseKey: string }> {
+  async revealKey(
+    id: string,
+    actor?: { actorId: string; actorRole: string; ipAddress?: string | null },
+  ): Promise<{ licenseKey: string }> {
+    if (actor && !canRevealLicenseKey(actor.actorRole)) {
+      throw new ForbiddenException(
+        'Only ADMIN or MANAGER may reveal license keys',
+      );
+    }
+
     const lic = await this.licenseRepo
       .createQueryBuilder('license')
       .addSelect('license.licenseKey')
       .where('license.id = :id', { id })
       .getOne();
     if (!lic) throw new NotFoundException(`License ${id} not found`);
+
+    if (actor) {
+      const entry = buildLicenseRevealAudit({
+        licenseId: id,
+        actorId: actor.actorId,
+        actorRole: actor.actorRole,
+        ipAddress: actor.ipAddress,
+      });
+      await this.auditLogsService?.logAction({
+        action: entry.action,
+        entityType: 'license',
+        entityId: id,
+        actorId: entry.actorId,
+        ipAddress: entry.ipAddress ?? undefined,
+        newValue: { ...entry },
+      });
+    }
+
     return { licenseKey: lic.licenseKey };
   }
 

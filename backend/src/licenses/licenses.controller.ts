@@ -6,6 +6,7 @@ import {
   Delete,
   Param,
   Body,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -14,11 +15,15 @@ import {
   ApiBearerAuth,
   ApiResponse,
 } from '@nestjs/swagger';
+import { Request } from 'express';
 import { LicensesService } from './licenses.service';
 import { CreateLicenseDto } from './dto/create-license.dto';
 import { UpdateLicenseDto } from './dto/update-license.dto';
 import { AssignSeatDto } from './dto/assign-seat.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { GetUser } from '../auth/decorators/get-user.decorator';
 
 @ApiTags('licenses')
 @ApiBearerAuth('JWT-auth')
@@ -62,12 +67,24 @@ export class LicensesController {
   }
 
   @Post(':id/reveal-key')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({
     summary:
       'Reveal the plaintext license key (explicit click-to-reveal action)',
   })
-  revealKey(@Param('id') id: string) {
-    return this.licensesService.revealKey(id);
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  revealKey(
+    @Param('id') id: string,
+    @GetUser('id') actorId: string,
+    @GetUser('role') actorRole: string,
+    @Req() req?: Request,
+  ) {
+    return this.licensesService.revealKey(id, {
+      actorId,
+      actorRole,
+      ipAddress: req?.ip ?? null,
+    });
   }
 
   @Get(':id/assignments')
