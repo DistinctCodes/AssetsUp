@@ -205,9 +205,14 @@ export class AssetsController {
   }
 
   @Post(':id/transfer')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Transfer an asset to another department and/or user' })
+  @ApiOperation({
+    summary: 'Transfer an asset to another department and/or user',
+    description:
+      'Moves the asset immediately, so it is limited to ADMIN and MANAGER. Other users request a move through POST /transfers.',
+  })
   @ApiBadRequestResponse({
     description: 'No transfer target given, or department/user does not exist',
   })

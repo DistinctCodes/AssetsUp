@@ -1,11 +1,13 @@
-import { Controller, Get, Post, Param, Body, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Param, Body, UseGuards, BadRequestException } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiBearerAuth,
   ApiResponse,
-} from '@nestjs/common';
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { GetUser } from '../auth/decorators/get-user.decorator';
+import { Actor, NotesDocsService } from './notes-docs.service';
 
 const ALLOWED_MIME_TYPES = new Set<string>([
   'application/pdf',
@@ -30,14 +32,13 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 @Controller('assets/:id')
 @UseGuards(JwtAuthGuard)
 export class NotesDocsController {
-  private notes = new Map<string, any[]>();
-  private docs = new Map<string, any[]>();
+  constructor(private readonly service: NotesDocsService) {}
 
   @Get('notes')
   @ApiOperation({ summary: 'Get asset notes' })
   @ApiResponse({ status: 200, description: 'List of notes' })
   getNotes(@Param('id') assetId: string) {
-    return this.notes.get(assetId) || [];
+    return this.service.listNotes(assetId);
   }
 
   @Post('notes')
@@ -46,26 +47,27 @@ export class NotesDocsController {
   addNote(
     @Param('id') assetId: string,
     @Body('content') content: string,
-    @Req() req: any,
+    @GetUser('id') userId: string,
   ) {
-    const list = this.notes.get(assetId) || [];
-    const note = {
-      id: `n_${Date.now()}`,
-      assetId,
-      content,
-      authorUserId: req.user?.id || 'usr-1',
-      createdAt: new Date(),
-    };
-    list.unshift(note);
-    this.notes.set(assetId, list);
-    return note;
+    if (!content?.trim()) throw new BadRequestException('content is required');
+    return this.service.addNote(assetId, content, userId);
+  }
+
+  @Delete('notes/:noteId')
+  @ApiOperation({ summary: 'Delete an asset note' })
+  removeNote(
+    @Param('id') assetId: string,
+    @Param('noteId') noteId: string,
+    @GetUser() user: Actor,
+  ) {
+    return this.service.removeNote(assetId, noteId, user);
   }
 
   @Get('documents')
   @ApiOperation({ summary: 'Get asset document attachments' })
   @ApiResponse({ status: 200, description: 'List of documents' })
   getDocuments(@Param('id') assetId: string) {
-    return this.docs.get(assetId) || [];
+    return this.service.listDocuments(assetId);
   }
 
   @Post('documents')
@@ -80,7 +82,7 @@ export class NotesDocsController {
       fileType?: string;
       fileSizeBytes?: number;
     },
-    @Req() req: any,
+    @GetUser('id') userId: string,
   ) {
     if (!body.title || !body.fileUrl) {
       throw new BadRequestException('title and fileUrl are required');
@@ -97,16 +99,23 @@ export class NotesDocsController {
       throw new BadRequestException('File exceeds the maximum allowed size of 10 MB');
     }
 
-    const list = this.docs.get(assetId) || [];
-    const doc = {
-      id: `d_${Date.now()}`,
+    return this.service.addDocument({
       assetId,
-      ...body,
-      uploadedByUserId: req.user?.id || 'usr-1',
-      createdAt: new Date(),
-    };
-    list.unshift(doc);
-    this.docs.set(assetId, list);
-    return doc;
+      title: body.title,
+      fileUrl: body.fileUrl,
+      fileType: body.fileType,
+      fileSizeBytes: body.fileSizeBytes ?? 0,
+      uploadedByUserId: userId,
+    });
+  }
+
+  @Delete('documents/:documentId')
+  @ApiOperation({ summary: 'Delete an asset document' })
+  removeDocument(
+    @Param('id') assetId: string,
+    @Param('documentId') documentId: string,
+    @GetUser() user: Actor,
+  ) {
+    return this.service.removeDocument(assetId, documentId, user);
   }
 }

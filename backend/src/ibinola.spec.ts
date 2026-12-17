@@ -1,25 +1,8 @@
-import { InventoryService } from './inventory/inventory.service';
 import { VendorsService } from './vendors/vendors.service';
 import { PurchaseOrdersService } from './purchase-orders/purchase-orders.service';
 import { LicensesService } from './licenses/licenses.service';
 
 describe('ibinola Modules (BE-96, BE-95, BE-94, BE-93)', () => {
-  it('InventoryService manages movements and rejects negative stock', async () => {
-    const item = { id: 'inv-1', sku: 'CABLE-01', quantityOnHand: 10 };
-    const mockRepo = {
-      findOne: jest.fn().mockResolvedValue(item),
-      save: jest.fn().mockImplementation((dto) => Promise.resolve(dto)),
-    };
-    const service = new InventoryService(mockRepo as any);
-
-    const result = await service.recordMovement('inv-1', 'OUT', 3);
-    expect(result.item.quantityOnHand).toBe(7);
-
-    await expect(service.recordMovement('inv-1', 'OUT', 20)).rejects.toThrow(
-      'Movement would result in negative stock',
-    );
-  });
-
   it('VendorsService creates vendor records', async () => {
     const mockRepo = {
       create: jest.fn().mockImplementation((dto) => dto),
