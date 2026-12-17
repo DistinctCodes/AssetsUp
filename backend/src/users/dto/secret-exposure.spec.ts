@@ -107,8 +107,11 @@ describe('asset detail', () => {
 
 describe('asset history', () => {
   it('returns performedBy as a public user ref only', async () => {
-    const repo = {
-      find: jest.fn().mockResolvedValue([
+    const qb: Record<string, jest.Mock> = {};
+    for (const m of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy', 'addOrderBy', 'skip', 'take']) {
+      qb[m] = jest.fn(() => qb);
+    }
+    qb.getManyAndCount = jest.fn().mockResolvedValue([[
         {
           id: 'h1',
           assetId: 'a1',
@@ -117,8 +120,8 @@ describe('asset history', () => {
           createdAt: new Date(),
         },
         { id: 'h2', assetId: 'a1', description: 'System event', performedBy: null },
-      ]),
-    };
+      ], 2]);
+    const repo = { createQueryBuilder: jest.fn(() => qb) };
     const service = new AssetHistoryService(repo as never);
 
     const result = await service.findByAsset('a1');

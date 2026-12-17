@@ -1,5 +1,5 @@
 import { ArrayMaxSize, IsArray, IsEnum, IsString } from 'class-validator';
-import { AssetStatus } from '../asset-lifecycle.service';
+import { AssetStatusInput } from '../asset-lifecycle.service';
 
 export class BulkStatusDto {
   @IsArray()
@@ -7,6 +7,7 @@ export class BulkStatusDto {
   @ArrayMaxSize(200, { message: 'Maximum 200 IDs per request' })
   ids: string[];
 
-  @IsEnum(AssetStatus)
-  status: AssetStatus;
+  /** Canonical statuses plus the ACTIVE and MAINTENANCE aliases. */
+  @IsEnum(AssetStatusInput)
+  status: AssetStatusInput;
 }

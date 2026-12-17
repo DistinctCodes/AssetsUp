@@ -61,6 +61,8 @@ export class AssetsController {
   }
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Create an asset' })
   @ApiResponse({ status: 201, description: 'Asset created' })
   create(@Body() dto: any) {
@@ -147,6 +149,8 @@ export class AssetsController {
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Update an asset' })
   @ApiResponse({ status: 200, description: 'Asset updated' })
   async update(@Param('id') id: string, @Body() dto: UpdateAssetDto) {
@@ -155,6 +159,8 @@ export class AssetsController {
   }
 
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Soft delete an asset' })
   @ApiResponse({ status: 200, description: 'Asset deleted' })
   delete(@Param('id') id: string) {

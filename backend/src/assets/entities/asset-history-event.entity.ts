@@ -20,6 +20,7 @@ export enum AssetHistoryAction {
 }
 
 @Entity('asset_history_events')
+@Index('IDX_asset_history_asset_created', ['assetId', 'createdAt'])
 export class AssetHistoryEvent {
   @PrimaryGeneratedColumn('uuid')
   id: string;
