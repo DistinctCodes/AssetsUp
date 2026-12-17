@@ -18,6 +18,7 @@ import { TransfersService } from './transfers.service';
 import { CreateTransferDto } from './dto/create-transfer.dto';
 import { ListTransfersQueryDto } from './dto/list-transfers-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { GetUser } from '../auth/decorators/get-user.decorator';
 
 @ApiTags('transfers')
 @ApiBearerAuth('JWT-auth')
@@ -57,8 +58,7 @@ export class TransfersController {
   @Post(':id/approve')
   @ApiOperation({ summary: 'Approve an asset transfer' })
   @ApiResponse({ status: 200, description: 'Transfer approved' })
-  approve(@Param('id') id: string, @Req() req: any) {
-    const approverId = req.user?.id || 'usr-1';
+  approve(@Param('id') id: string, @GetUser('id') approverId: string) {
     return this.transfersService.approve(id, approverId);
   }
 

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, Body, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, UseGuards } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -7,6 +7,7 @@ import {
 } from '@nestjs/swagger';
 import { InventoryService } from './inventory.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { GetUser } from '../auth/decorators/get-user.decorator';
 
 @ApiTags('inventory')
 @ApiBearerAuth('JWT-auth')
@@ -48,9 +49,8 @@ export class InventoryController {
       quantity: number;
       reason?: string;
     },
-    @Req() req: any,
+    @GetUser('id') userId: string,
   ) {
-    const userId = req.user?.id || 'usr-1';
     return this.inventoryService.recordMovement(
       id,
       body.type,

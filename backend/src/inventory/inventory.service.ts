@@ -59,7 +59,7 @@ export class InventoryService {
       type,
       quantity,
       reason,
-      actorUserId: userId || 'usr-1',
+      actorUserId: userId,
       timestamp: new Date(),
     };
     mList.unshift(mov);

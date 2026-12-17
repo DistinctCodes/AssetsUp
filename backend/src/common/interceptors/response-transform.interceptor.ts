@@ -3,7 +3,9 @@ import {
   NestInterceptor,
   ExecutionContext,
   CallHandler,
+  StreamableFile,
 } from '@nestjs/common';
+import { Stream } from 'stream';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
@@ -23,10 +25,17 @@ export class ResponseTransformInterceptor<T> implements NestInterceptor<
     next: CallHandler,
   ): Observable<ResponseEnvelope<T>> {
     return next.handle().pipe(
-      map((data) => ({
-        success: true,
-        data,
-      })),
+      map((data) => {
+        // Binary responses must reach the client byte for byte.
+        if (
+          data instanceof StreamableFile ||
+          data instanceof Stream ||
+          Buffer.isBuffer(data)
+        ) {
+          return data as unknown as ResponseEnvelope<T>;
+        }
+        return { success: true, data };
+      }),
     );
   }
 }

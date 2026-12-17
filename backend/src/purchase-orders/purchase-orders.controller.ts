@@ -6,7 +6,6 @@ import {
   Param,
   Body,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -16,6 +15,7 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { PurchaseOrdersService } from './purchase-orders.service';
+import { GetUser } from '../auth/decorators/get-user.decorator';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -66,8 +66,7 @@ export class PurchaseOrdersController {
   @Post(':id/approve')
   @ApiOperation({ summary: 'Approve a submitted purchase order' })
   @ApiResponse({ status: 200, description: 'Purchase order approved' })
-  approve(@Param('id') id: string, @Req() req: any) {
-    const approverId = req.user?.id || 'usr-1';
+  approve(@Param('id') id: string, @GetUser('id') approverId: string) {
     return this.poService.approve(id, approverId);
   }
 

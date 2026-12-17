@@ -1,4 +1,8 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import {
+  createParamDecorator,
+  ExecutionContext,
+  UnauthorizedException,
+} from '@nestjs/common';
 
 export const GetUser = createParamDecorator(
   (
@@ -9,6 +13,10 @@ export const GetUser = createParamDecorator(
   ) => {
     const request = ctx.switchToHttp().getRequest();
     const user = request.user;
+    // An id is used as the actor on writes, so never let it be empty.
+    if (data === 'id' && !user?.id) {
+      throw new UnauthorizedException();
+    }
     return data ? user?.[data] : user;
   },
 );

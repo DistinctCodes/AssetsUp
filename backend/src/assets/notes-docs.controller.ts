@@ -1,27 +1,30 @@
-import { Controller, Get, Post, Param, Body, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Body,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+  NotFoundException,
+  StreamableFile,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
   ApiOperation,
   ApiBearerAuth,
+  ApiConsumes,
   ApiResponse,
-} from '@nestjs/common';
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-
-const ALLOWED_MIME_TYPES = new Set<string>([
-  'application/pdf',
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'text/plain',
-  'text/csv',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-powerpoint',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-]);
+import { GetUser } from '../auth/decorators/get-user.decorator';
+import { StorageService } from '../storage/storage.service';
+import { contentDisposition } from '../common/utils/filename';
+import { CreateAssetDocumentDto } from './dto/create-asset-document.dto';
+import { detectDocumentType } from './document-file-type';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -32,6 +35,8 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 export class NotesDocsController {
   private notes = new Map<string, any[]>();
   private docs = new Map<string, any[]>();
+
+  constructor(private readonly storage: StorageService) {}
 
   @Get('notes')
   @ApiOperation({ summary: 'Get asset notes' })
@@ -46,14 +51,14 @@ export class NotesDocsController {
   addNote(
     @Param('id') assetId: string,
     @Body('content') content: string,
-    @Req() req: any,
+    @GetUser('id') userId: string,
   ) {
     const list = this.notes.get(assetId) || [];
     const note = {
       id: `n_${Date.now()}`,
       assetId,
       content,
-      authorUserId: req.user?.id || 'usr-1',
+      authorUserId: userId,
       createdAt: new Date(),
     };
     list.unshift(note);
@@ -69,44 +74,71 @@ export class NotesDocsController {
   }
 
   @Post('documents')
-  @ApiOperation({ summary: 'Attach a document to an asset' })
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_FILE_SIZE_BYTES, files: 1 } }),
+  )
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiOperation({ summary: 'Upload a document, or link one by https URL' })
   @ApiResponse({ status: 201, description: 'Document attached' })
-  addDocument(
+  @ApiResponse({ status: 413, description: 'File larger than 10 MB' })
+  async addDocument(
     @Param('id') assetId: string,
-    @Body()
-    body: {
-      title: string;
-      fileUrl: string;
-      fileType?: string;
-      fileSizeBytes?: number;
-    },
-    @Req() req: any,
+    @Body() dto: CreateAssetDocumentDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @GetUser('id') userId: string,
   ) {
-    if (!body.title || !body.fileUrl) {
-      throw new BadRequestException('title and fileUrl are required');
+    const title = dto.title || dto.name || file?.originalname;
+    if (!title || (!file && !dto.fileUrl)) {
+      throw new BadRequestException('Send a file, or a title and an https fileUrl');
     }
-    if (body.fileType && !ALLOWED_MIME_TYPES.has(body.fileType)) {
-      throw new BadRequestException(
-        `File type "${body.fileType}" is not allowed`,
-      );
-    }
-    if (
-      body.fileSizeBytes != null &&
-      body.fileSizeBytes > MAX_FILE_SIZE_BYTES
-    ) {
-      throw new BadRequestException('File exceeds the maximum allowed size of 10 MB');
+
+    const id = `d_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    // Size and type come from the bytes, never from the request body.
+    let stored: { storageKey?: string; fileType?: string; fileSizeBytes: number; fileUrl: string };
+    if (file) {
+      const mimeType = detectDocumentType(file.buffer, file.originalname);
+      if (!mimeType) throw new BadRequestException('File type is not allowed');
+      const saved = await this.storage.upload(file.buffer, {
+        folder: 'asset-documents',
+        filename: file.originalname,
+        mimeType,
+      });
+      stored = {
+        storageKey: saved.key,
+        fileType: saved.mimeType,
+        fileSizeBytes: saved.size,
+        fileUrl: `/assets/${encodeURIComponent(assetId)}/documents/${id}/file`,
+      };
+    } else {
+      stored = { fileUrl: dto.fileUrl, fileSizeBytes: 0 };
     }
 
     const list = this.docs.get(assetId) || [];
     const doc = {
-      id: `d_${Date.now()}`,
+      id,
       assetId,
-      ...body,
-      uploadedByUserId: req.user?.id || 'usr-1',
+      title,
+      ...stored,
+      uploadedByUserId: userId,
       createdAt: new Date(),
     };
     list.unshift(doc);
     this.docs.set(assetId, list);
     return doc;
+  }
+
+  @Get('documents/:documentId/file')
+  @ApiOperation({ summary: 'Download an uploaded document' })
+  downloadDocument(
+    @Param('id') assetId: string,
+    @Param('documentId') documentId: string,
+  ) {
+    const doc = this.docs.get(assetId)?.find((d) => d.id === documentId);
+    if (!doc?.storageKey) throw new NotFoundException('Document not found');
+    return new StreamableFile(this.storage.getStream(doc.storageKey), {
+      type: doc.fileType,
+      length: doc.fileSizeBytes,
+      disposition: contentDisposition(doc.title),
+    });
   }
 }
