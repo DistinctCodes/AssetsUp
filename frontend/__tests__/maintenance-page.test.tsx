@@ -25,7 +25,6 @@ jest.mock("@/lib/query/hooks/useMaintenance", () => ({
 
 jest.mock("@/lib/query/hooks/useAssets", () => ({
   useAssets: () => ({ data: { data: [{ id: "asset-1", name: "Laptop" }] } }),
-  useAssetNames: () => new Map([["asset-1", "Laptop"]]),
   useDepartmentsList: () => ({ data: [] }),
 }));
 
