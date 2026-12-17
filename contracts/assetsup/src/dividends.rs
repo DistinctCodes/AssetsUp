@@ -60,27 +60,40 @@ pub fn distribute_dividends(env: &Env, asset_id: u64, total_amount: i128) -> Res
     let holders_key = TokenDataKey::TokenHoldersList(asset_id);
     let holders: Vec<Address> = store.get(&holders_key).ok_or(Error::AssetNotTokenized)?;
 
+    // Carry forward rounding dust from prior distributions so precision loss
+    // does not accumulate unboundedly. The dust is included in this round's
+    // effective pool and cleared afterwards.
+    let dust_key = TokenDataKey::DividendDust(asset_id);
+    let prior_dust: i128 = store.get(&dust_key).unwrap_or(0);
+    let effective_total = math::add(total_amount, prior_dust)?;
+
     // Distribute proportionally to each holder
+    let mut distributed: i128 = 0;
     for holder in holders.iter() {
         let holder_key = TokenDataKey::TokenHolder(asset_id, holder.clone());
         let mut ownership: OwnershipRecord = store.get(&holder_key).ok_or(Error::HolderNotFound)?;
 
-        // Proportional dividend: balance/total_supply of total_amount.
+        // Proportional dividend: balance/total_supply of effective_total.
         //
-        // Written naively as (balance * total_amount) / total_supply this
+        // Written naively as (balance * effective_total) / total_supply this
         // overflows whenever the intermediate product exceeds i128::MAX, even
-        // though the quotient is small. Rounds down; the remainder stays with
-        // the contract. See crate::math for the rounding rationale.
+        // though the quotient is small. Rounds down; the remainder is tracked
+        // in DividendDust. See crate::math for the rounding rationale.
         let proportion = math::mul_div(
             ownership.balance,
-            total_amount,
+            effective_total,
             tokenized_asset.total_supply,
         )?;
 
         ownership.unclaimed_dividends = math::add(ownership.unclaimed_dividends, proportion)?;
+        distributed = math::add(distributed, proportion)?;
 
         store.set(&holder_key, &ownership);
     }
+
+    // Store the new dust so it is carried into the next distribution.
+    let new_dust = math::add(effective_total, -distributed)?;
+    store.set(&dust_key, &new_dust);
 
     // Emit event: (asset_id, total_amount, holder_count)
     crate::events::dividend_distributed(env, asset_id, total_amount, holders.len());

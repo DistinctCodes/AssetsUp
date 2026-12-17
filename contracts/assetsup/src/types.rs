@@ -108,6 +108,10 @@ pub enum TokenDataKey {
     /// Maps a token symbol to the asset_id that claimed it, so the same
     /// underlying asset cannot be tokenized twice under a reused symbol.
     SymbolRegistry(String),
+    /// Accumulated rounding dust from dividend distributions for an asset.
+    /// Carried into the next distribution so precision loss does not grow
+    /// unboundedly in the contract.
+    DividendDust(u64),
     /// Maps a token id (`u64`) to the registry asset (`BytesN<32>`) it
     /// represents, set when the asset is tokenized.
     RegistryLink(u64),

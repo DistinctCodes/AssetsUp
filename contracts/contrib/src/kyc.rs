@@ -49,6 +49,17 @@ pub fn submit_kyc(env: Env, address: Address) {
     address.require_auth();
     crate::pause::require_subsystem_not_paused(&env, crate::pause::Subsystem::Kyc);
 
+    let key = DataKey::Record(address.clone());
+    // Do not overwrite an already-approved or revoked record. A revoked
+    // address must be re-approved by the admin rather than self-resetting.
+    if let Some(existing) = env.storage().persistent().get::<_, KycRecord>(&key) {
+        if existing.status != KycStatus::Pending {
+            crate::handle_error(&env, crate::Error::InvalidInput);
+        }
+        // Already pending — idempotent, nothing to change.
+        return;
+    }
+
     let record = KycRecord {
         address: address.clone(),
         status: KycStatus::Pending,
@@ -58,13 +69,18 @@ pub fn submit_kyc(env: Env, address: Address) {
     };
     env.storage()
         .persistent()
-        .set(&DataKey::Record(address.clone()), &record);
+        .set(&key, &record);
 
     crate::events::kyc_submitted(&env, &address);
 }
 
 pub fn approve_kyc(env: Env, caller: Address, address: Address, tier: u32, expires_at: u64) {
     require_admin(&env, &caller);
+
+    // An expiry in the past would make the approval immediately invalid.
+    if expires_at <= env.ledger().timestamp() {
+        crate::handle_error(&env, crate::Error::InvalidInput);
+    }
 
     let key = DataKey::Record(address.clone());
     let mut record: KycRecord = env
