@@ -69,6 +69,10 @@ const PROTECTED_ASSET_FIELDS = [
   'updatedAt',
   'deletedAt',
   'assignedToUserId',
+  'status',
+  'assetTag',
+  'publicTag',
+  'departmentId',
 ] as const;
 
 @Injectable()
@@ -169,10 +173,12 @@ export class AssetsService {
     return `AST-${String(count + 1).padStart(5, '0')}`;
   }
 
-  async update(id: string, dto: Partial<Asset>) {
+  async update(id: string, dto: Partial<Asset> & { purchasePrice?: number }) {
     const asset = await this.findById(id);
-    // Never let a request body overwrite identity, audit or ownership columns.
-    const changes = { ...dto };
+    // Never let a request body overwrite identity, audit, ownership or
+    // lifecycle columns.
+    const { purchasePrice, ...changes } = dto;
+    if (purchasePrice !== undefined) changes.purchaseCost ??= purchasePrice;
     for (const field of PROTECTED_ASSET_FIELDS) delete changes[field];
     Object.assign(asset, changes);
     return this.assetRepo.save(asset);

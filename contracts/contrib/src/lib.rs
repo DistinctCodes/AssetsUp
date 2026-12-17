@@ -424,6 +424,13 @@ impl ContribContract {
         insurance::create_policy(env, asset_id, policy_data);
     }
 
+    /// Allows or disallows `insurer` to create policies.
+    ///
+    /// Auth: `caller` must authorize and be the admin.
+    pub fn set_approved_insurer(env: Env, caller: Address, insurer: Address, approved: bool) {
+        insurance::set_insurer(env, caller, insurer, approved);
+    }
+
     /// The insurance policy with this id. Delegates to `insurance::get_policy`. Read-only.
     pub fn get_policy(env: Env, policy_id: BytesN<32>) -> insurance::InsurancePolicy {
         insurance::get_policy(env, policy_id)
