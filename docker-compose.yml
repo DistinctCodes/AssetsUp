@@ -55,11 +55,14 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       JWT_SECRET: ${JWT_SECRET:-dev-secret-key}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      STORAGE_ROOT: /app/uploads
     ports:
       - "3000:3000"
     volumes:
       - ./backend:/app
       - /app/node_modules
+      - backend_uploads:/app/uploads
     command: npm run start:dev
 
   frontend:
@@ -78,3 +81,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  backend_uploads:

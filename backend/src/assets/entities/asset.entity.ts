@@ -108,6 +108,9 @@ export class Asset {
   @Column({ nullable: true })
   warrantyExpiry?: Date;
 
+  @Column({ type: 'date', nullable: true })
+  insuranceExpiry?: Date | null;
+
   @Column({ nullable: true })
   supplierId?: string;
 

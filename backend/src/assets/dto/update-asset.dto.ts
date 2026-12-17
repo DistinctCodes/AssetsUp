@@ -32,6 +32,7 @@ export class UpdateAssetDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) purchasePrice?: number;
   @IsOptional() @IsString() @MaxLength(8) currency?: string;
   @IsOptional() @IsDateString() warrantyExpiry?: Date;
+  @IsOptional() @IsDateString() insuranceExpiry?: Date;
   @IsOptional() @IsString() supplierId?: string;
   @IsOptional() @IsString() imageUrl?: string;
   @IsOptional() @IsBoolean() isDigital?: boolean;

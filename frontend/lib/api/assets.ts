@@ -73,6 +73,7 @@ export interface CreateAssetInput {
   purchasePrice?: number;
   currentValue?: number;
   warrantyExpiration?: string;
+  insuranceExpiry?: string;
   status?: string;
   condition?: string;
   location?: string;

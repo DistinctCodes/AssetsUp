@@ -59,6 +59,9 @@ jobs:
       - name: Run ESLint
         run: npm run lint
 
+      - name: Check spec-only source files
+        run: npm run check:spec-only
+
       - name: Run tests with coverage
         env:
           NODE_ENV: test

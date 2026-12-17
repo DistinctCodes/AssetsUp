@@ -25,6 +25,9 @@ export function EditAssetModal({ asset, isOpen, onClose }: EditAssetModalProps) 
   const [manufacturer, setManufacturer] = useState(asset.manufacturer || '');
   const [model, setModel] = useState(asset.model || '');
   const [serialNumber, setSerialNumber] = useState(asset.serialNumber || '');
+  const [insuranceExpiry, setInsuranceExpiry] = useState(
+    asset.insuranceExpiry?.slice(0, 10) || '',
+  );
   const updateAsset = useUpdateAsset(asset.id, { onSuccess: onClose });
   const { data: locations = [] } = useLocations();
   const locationOptions = flattenLocationsForSelect(locations);
@@ -38,6 +41,7 @@ export function EditAssetModal({ asset, isOpen, onClose }: EditAssetModalProps) 
       setManufacturer(asset.manufacturer || '');
       setModel(asset.model || '');
       setSerialNumber(asset.serialNumber || '');
+      setInsuranceExpiry(asset.insuranceExpiry?.slice(0, 10) || '');
     }
   }, [isOpen, asset]);
 
@@ -51,6 +55,7 @@ export function EditAssetModal({ asset, isOpen, onClose }: EditAssetModalProps) 
       manufacturer: manufacturer || undefined,
       model: model || undefined,
       serialNumber: serialNumber || undefined,
+      insuranceExpiry: insuranceExpiry || undefined,
     });
   };
 
@@ -101,6 +106,15 @@ export function EditAssetModal({ asset, isOpen, onClose }: EditAssetModalProps) 
             <div>
               <Label htmlFor="edit-serialNumber">Serial Number</Label>
               <Input id="edit-serialNumber" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="edit-insuranceExpiry">Insurance expiry</Label>
+              <Input
+                id="edit-insuranceExpiry"
+                type="date"
+                value={insuranceExpiry}
+                onChange={(e) => setInsuranceExpiry(e.target.value)}
+              />
             </div>
           </div>
           <DialogFooter>
