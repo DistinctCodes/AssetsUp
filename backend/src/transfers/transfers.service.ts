@@ -22,6 +22,7 @@ import {
 } from '../assets/asset-lifecycle.service';
 import { AssetHistoryAction } from '../assets/entities/asset-history-event.entity';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction } from '../audit-logs/entities/audit-log.entity';
 
 @Injectable()
 export class TransfersService {
@@ -96,7 +97,7 @@ export class TransfersService {
       );
     });
 
-    await this.logAudit('APPROVE', tr, TransferStatus.APPROVED, approverUserId);
+    await this.logAudit(tr, TransferStatus.APPROVED, approverUserId);
     const approved = await this.findById(id);
     this.events?.emit('transfer.approved', { transfer: approved });
     return approved;
@@ -110,7 +111,7 @@ export class TransfersService {
         rejectionReason: reason,
       }),
     );
-    await this.logAudit('REJECT', tr, TransferStatus.REJECTED, actorId);
+    await this.logAudit(tr, TransferStatus.REJECTED, actorId);
     const rejected = await this.findById(id);
     this.events?.emit('transfer.rejected', { transfer: rejected });
     return rejected;
@@ -132,7 +133,7 @@ export class TransfersService {
         status: TransferStatus.CANCELLED,
       }),
     );
-    await this.logAudit('CANCEL', tr, TransferStatus.CANCELLED, actor.id);
+    await this.logAudit(tr, TransferStatus.CANCELLED, actor.id);
     return this.findById(id);
   }
 
@@ -160,7 +161,7 @@ export class TransfersService {
         'Transfer completed',
       );
     });
-    await this.logAudit('COMPLETE', tr, TransferStatus.COMPLETED, actorId);
+    await this.logAudit(tr, TransferStatus.COMPLETED, actorId);
     return this.findById(id);
   }
 
@@ -225,13 +226,12 @@ export class TransfersService {
   }
 
   private async logAudit(
-    action: string,
     tr: AssetTransfer,
     status: TransferStatus,
     actorId?: string,
   ) {
     await this.audit?.logAction({
-      action,
+      action: AuditAction.STATUS_CHANGED,
       entityType: 'AssetTransfer',
       entityId: tr.id,
       actorId,
