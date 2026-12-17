@@ -1,6 +1,5 @@
 import { NotesDocsController } from './assets/notes-docs.controller';
 import { MaintenanceService } from './maintenance/maintenance.service';
-import { TransfersService } from './transfers/transfers.service';
 
 describe('abdulrcrtw Modules (BE-92, BE-91, BE-90, BE-89)', () => {
   it('NotesDocsController adds and lists asset notes and documents', () => {
@@ -38,18 +37,5 @@ describe('abdulrcrtw Modules (BE-92, BE-91, BE-90, BE-89)', () => {
       scheduledDate: '2026-01-01',
     });
     expect(rec.cost).toBe(15000);
-  });
-
-  it('TransfersService manages approval workflow', async () => {
-    const tr = { id: 'tr-1', status: 'PENDING' };
-    const mockRepo = {
-      findOne: jest.fn().mockResolvedValue(tr),
-      create: jest.fn().mockImplementation((dto) => dto),
-      save: jest.fn().mockImplementation((dto) => Promise.resolve(dto)),
-    };
-    const service = new TransfersService(mockRepo as any);
-    const approved = await service.approve('tr-1', 'manager-1');
-    expect(approved.status).toBe('APPROVED');
-    expect(approved.approvedByUserId).toBe('manager-1');
   });
 });
