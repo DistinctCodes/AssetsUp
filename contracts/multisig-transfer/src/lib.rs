@@ -59,6 +59,7 @@ mod signer_count_tests;
 #[cfg(test)]
 mod signer_events_tests;
 mod storage;
+mod ttl;
 #[cfg(test)]
 mod ttl_tests;
 mod types;
@@ -295,8 +296,7 @@ impl MultiSigTransferContract {
         }
 
         // no pending request for asset
-        let mut asset_pending = storage::asset_pending_map(&e);
-        if asset_pending.contains_key(asset_id.clone()) {
+        if storage::asset_pending(&e, &asset_id).is_some() {
             return Err(MultiSigError::PendingRequestExists);
         }
 
@@ -321,7 +321,7 @@ impl MultiSigTransferContract {
             request_id,
             asset_id: asset_id.clone(),
             asset_category: asset_category.clone(),
-            current_owner: caller.clone(), // placeholder until registry owner wired
+            current_owner: owner.clone(),
             new_owner: new_owner.clone(),
             initiator: caller.clone(),
             created_at: now,
@@ -338,26 +338,13 @@ impl MultiSigTransferContract {
             execute_after,
         };
 
-        // save request
-        let mut requests = storage::requests_map(&e);
-        requests.set(request_id, req);
-        storage::set_requests_map(&e, &requests);
-
-        // store pending approvers list (cheap for "pending transfers for approver" query)
-        let mut pending = storage::pending_approvals_map(&e);
-        pending.set(request_id, rule.approvers.clone());
-        storage::set_pending_approvals_map(&e, &pending);
-
-        // lock asset
-        asset_pending.set(asset_id.clone(), request_id);
-        storage::set_asset_pending_map(&e, &asset_pending);
-
-        // history tracking per asset
-        let mut hist = storage::asset_history_map(&e);
-        let mut list = hist.get(asset_id.clone()).unwrap_or(Vec::new(&e));
-        list.push_back(request_id);
-        hist.set(asset_id.clone(), list);
-        storage::set_asset_history_map(&e, &hist);
+        let pending = req.status == RequestStatus::Pending;
+        storage::set_request(&e, &req);
+        if pending {
+            storage::add_category_pending(&e, &asset_category, request_id);
+        }
+        storage::lock_asset(&e, &asset_id, request_id);
+        storage::push_asset_history(&e, &asset_id, request_id);
 
         events::transfer_requested(&e, request_id, &asset_id, &caller, &new_owner, now);
 
@@ -381,10 +368,8 @@ impl MultiSigTransferContract {
         caller.require_auth();
         let (_admin, _registry) = utils::require_init(&e)?;
 
-        let mut requests = storage::requests_map(&e);
-        let mut req = requests
-            .get(request_id)
-            .ok_or(MultiSigError::RequestNotFound)?;
+        let mut req =
+            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         if req.status != RequestStatus::Pending {
             return Err(MultiSigError::RequestNotPending);
@@ -416,10 +401,10 @@ impl MultiSigTransferContract {
         // update status if threshold met
         if req.received_approvals >= req.required_approvals {
             req.status = RequestStatus::Approved;
+            storage::remove_category_pending(&e, &req.asset_category, request_id);
         }
 
-        requests.set(request_id, req.clone());
-        storage::set_requests_map(&e, &requests);
+        storage::set_request(&e, &req);
 
         events::transfer_approved(&e, request_id, &caller, req.received_approvals, now);
 
@@ -441,10 +426,8 @@ impl MultiSigTransferContract {
         caller.require_auth();
         let (_admin, _registry) = utils::require_init(&e)?;
 
-        let mut requests = storage::requests_map(&e);
-        let mut req = requests
-            .get(request_id)
-            .ok_or(MultiSigError::RequestNotFound)?;
+        let mut req =
+            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         if req.status != RequestStatus::Pending {
             return Err(MultiSigError::RequestNotPending);
@@ -456,13 +439,10 @@ impl MultiSigTransferContract {
         }
 
         req.status = RequestStatus::Rejected;
-        requests.set(request_id, req.clone());
-        storage::set_requests_map(&e, &requests);
+        storage::set_request(&e, &req);
+        storage::remove_category_pending(&e, &req.asset_category, request_id);
 
-        // unlock asset
-        let mut asset_pending = storage::asset_pending_map(&e);
-        asset_pending.remove(req.asset_id.clone());
-        storage::set_asset_pending_map(&e, &asset_pending);
+        storage::unlock_asset(&e, &req.asset_id);
 
         events::transfer_rejected(&e, request_id, &caller, &reason_hash, utils::now(&e));
         Ok(())
@@ -483,10 +463,8 @@ impl MultiSigTransferContract {
         // trail only and is intentionally not authenticated.
         let _ = caller;
 
-        let mut requests = storage::requests_map(&e);
-        let mut req = requests
-            .get(request_id)
-            .ok_or(MultiSigError::RequestNotFound)?;
+        let mut req =
+            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         if req.status != RequestStatus::Approved {
             return Err(MultiSigError::NotEnoughApprovals);
@@ -503,17 +481,25 @@ impl MultiSigTransferContract {
             }
         }
 
+        // The approval is only good for the asset as it was when requested.
+        // Return `Ok` so the cancellation is kept.
+        if registry::asset_is_retired(&e, &registry_addr, &req.asset_id)?
+            || registry::get_owner(&e, &registry_addr, &req.asset_id)? != req.current_owner
+        {
+            req.status = RequestStatus::Cancelled;
+            storage::set_request(&e, &req);
+            storage::unlock_asset(&e, &req.asset_id);
+            events::transfer_cancelled(&e, request_id, &e.current_contract_address(), now);
+            return Ok(());
+        }
+
         // registry transfer ownership
         registry::transfer_owner(&e, &registry_addr, &req.asset_id, &req.new_owner)?;
 
         req.status = RequestStatus::Executed;
-        requests.set(request_id, req.clone());
-        storage::set_requests_map(&e, &requests);
+        storage::set_request(&e, &req);
 
-        // unlock asset
-        let mut asset_pending = storage::asset_pending_map(&e);
-        asset_pending.remove(req.asset_id.clone());
-        storage::set_asset_pending_map(&e, &asset_pending);
+        storage::unlock_asset(&e, &req.asset_id);
 
         events::transfer_executed(&e, request_id, &req.asset_id, &req.new_owner, now);
         Ok(())
@@ -534,10 +520,8 @@ impl MultiSigTransferContract {
         caller.require_auth();
         let (admin, _registry) = utils::require_init(&e)?;
 
-        let mut requests = storage::requests_map(&e);
-        let mut req = requests
-            .get(request_id)
-            .ok_or(MultiSigError::RequestNotFound)?;
+        let mut req =
+            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         if req.status != RequestStatus::Pending && req.status != RequestStatus::Approved {
             return Err(MultiSigError::RequestNotPending);
@@ -548,13 +532,10 @@ impl MultiSigTransferContract {
         }
 
         req.status = RequestStatus::Cancelled;
-        requests.set(request_id, req.clone());
-        storage::set_requests_map(&e, &requests);
+        storage::set_request(&e, &req);
+        storage::remove_category_pending(&e, &req.asset_category, request_id);
 
-        // unlock asset
-        let mut asset_pending = storage::asset_pending_map(&e);
-        asset_pending.remove(req.asset_id.clone());
-        storage::set_asset_pending_map(&e, &asset_pending);
+        storage::unlock_asset(&e, &req.asset_id);
 
         events::transfer_cancelled(&e, request_id, &caller, utils::now(&e));
         Ok(())
@@ -576,10 +557,8 @@ impl MultiSigTransferContract {
         let (_admin, _registry) = utils::require_init(&e)?;
         let _ = caller;
 
-        let mut requests = storage::requests_map(&e);
-        let mut req = requests
-            .get(request_id)
-            .ok_or(MultiSigError::RequestNotFound)?;
+        let mut req =
+            storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)?;
 
         // Only a still-pending request can be swept. A request that reached its
         // threshold is `Approved` and must stay executable: its window closing
@@ -594,15 +573,13 @@ impl MultiSigTransferContract {
         }
 
         req.status = RequestStatus::Cancelled;
-        requests.set(request_id, req.clone());
-        storage::set_requests_map(&e, &requests);
+        storage::set_request(&e, &req);
+        storage::remove_category_pending(&e, &req.asset_category, request_id);
 
         // Release the asset lock. Without this the asset is wedged: no further
         // request can be created for it, because `create_transfer_request`
         // rejects an asset that already has a pending request.
-        let mut asset_pending = storage::asset_pending_map(&e);
-        asset_pending.remove(req.asset_id.clone());
-        storage::set_asset_pending_map(&e, &asset_pending);
+        storage::unlock_asset(&e, &req.asset_id);
 
         events::transfer_request_expired(
             &e,
@@ -622,17 +599,13 @@ impl MultiSigTransferContract {
     pub fn get_request(e: Env, request_id: u64) -> Result<TransferRequest, MultiSigError> {
         ttl::extend_all(&e);
 
-        let requests = storage::requests_map(&e);
-        requests
-            .get(request_id)
-            .ok_or(MultiSigError::RequestNotFound)
+        storage::get_request(&e, request_id).ok_or(MultiSigError::RequestNotFound)
     }
 
     pub fn get_asset_history(e: Env, asset_id: BytesN<32>, offset: u32, limit: u32) -> Vec<u64> {
         ttl::extend_all(&e);
 
-        let hist = storage::asset_history_map(&e);
-        let list = hist.get(asset_id).unwrap_or(Vec::new(&e));
+        let list = storage::asset_history(&e, &asset_id);
         paginate(&e, &list, offset, limit)
     }
 
@@ -644,30 +617,23 @@ impl MultiSigTransferContract {
     ) -> Vec<u64> {
         ttl::extend_all(&e);
 
-        // gas-friendly simple scan approach. If scale grows, add reverse-index.
-        let requests = storage::requests_map(&e);
+        // Walks only the categories this approver signs for, and only requests
+        // still pending, so the cost does not grow with completed requests.
         let mut result = Vec::new(&e);
         let mut skipped = 0u32;
 
-        for (id, r) in requests.iter() {
-            if r.status != RequestStatus::Pending {
+        for (category, rule) in storage::rules_map(&e).iter() {
+            if !approvals::is_authorized_approver(&rule.approvers, &approver) {
                 continue;
             }
-            let rule = storage::rules_map(&e).get(r.asset_category.clone());
-            if let Some(rule) = rule {
-                if !approvals::is_authorized_approver(&rule.approvers, &approver) {
-                    continue;
+            for id in storage::category_pending(&e, &category).iter() {
+                if skipped < offset {
+                    skipped += 1;
+                } else if limit == 0 || result.len() < limit {
+                    result.push_back(id);
+                } else {
+                    return result;
                 }
-            } else {
-                continue;
-            }
-
-            if skipped < offset {
-                skipped += 1;
-            } else if limit == 0 || result.len() < limit {
-                result.push_back(id);
-            } else {
-                break;
             }
         }
 

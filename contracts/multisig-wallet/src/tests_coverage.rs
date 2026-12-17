@@ -1136,3 +1136,43 @@ fn daily_limit_spent_resets_when_the_ledger_crosses_into_a_new_day() {
         "the new day starts with a fresh daily allowance"
     );
 }
+
+#[test]
+fn expire_transaction_stores_the_expired_status() {
+    let env = Env::default();
+    let w = wallet(&env);
+    let tx_id = submit(&w, &w.owner(0));
+
+    let res = w
+        .client
+        .try_expire_transaction(&tx_id)
+        .expect_err("the deadline has not passed");
+    assert_eq!(res, Ok(Error::TransactionNotExpired));
+
+    env.ledger().set_timestamp(env.ledger().timestamp() + 3601);
+    w.client.expire_transaction(&tx_id);
+    assert_eq!(
+        w.client.get_transaction(&tx_id).unwrap().status,
+        TransactionStatus::Expired
+    );
+}
+
+#[test]
+fn only_the_first_of_two_add_owner_proposals_adds_the_owner() {
+    let env = Env::default();
+    let w = wallet(&env);
+    let candidate = Address::generate(&env);
+    let first = w.client.propose_add_owner(&w.owner(0), &candidate);
+    let second = w.client.propose_add_owner(&w.owner(1), &candidate);
+
+    for id in [first, second] {
+        w.client.confirm_proposal(&w.owner(0), &id);
+        w.client.confirm_proposal(&w.owner(1), &id);
+    }
+
+    assert_eq!(w.client.get_owners().len(), 4);
+    assert_eq!(
+        w.client.get_proposal(&second).unwrap().status,
+        ProposalStatus::Cancelled
+    );
+}

@@ -41,6 +41,8 @@ pub enum Error {
     AlreadyConfirmed = 303,
     /// The initiator may not confirm their own transaction.
     CannotConfirmOwnTransaction = 304,
+    /// `expire_transaction` was called before the deadline passed.
+    TransactionNotExpired = 305,
 
     // ---------------------------------------------------------------
     // Owner and threshold governance: 320–339
@@ -93,6 +95,7 @@ mod tests {
             Error::TransactionExpired as u32,
             Error::AlreadyConfirmed as u32,
             Error::CannotConfirmOwnTransaction as u32,
+            Error::TransactionNotExpired as u32,
             Error::InvalidThreshold as u32,
             Error::InsufficientOwners as u32,
             Error::OwnerAlreadyExists as u32,
