@@ -127,25 +127,23 @@ fn asset(env: &Env, owner: &Address, id: BytesN<32>) -> assetsup::asset::Asset {
 /// Remaining ledgers on `key`, read inside the contract's own storage context so
 /// the key is namespaced to it.
 fn ttl_of(env: &Env, contract_id: &Address, key: &DataKey) -> u32 {
-    env.as_contract(contract_id, || {
-        env.storage().persistent().get_ttl(key)
-    })
+    env.as_contract(contract_id, || env.storage().persistent().get_ttl(key))
 }
 
 #[test]
 fn a_request_raises_the_ttl_of_the_entries_it_touches() {
     let env = Env::default();
     let f = Fixture::new(&env);
-    let _request_id = f.request_transfer(&env, 1);
+    let request_id = f.request_transfer(&env, 1);
+    let asset_id = BytesN::from_array(&env, &[1u8; 32]);
 
     // `create_transfer_request` writes then leaves these behind; without an
     // explicit bump they would sit at the network minimum and drift towards
     // archival.
     for key in [
-        DataKey::Requests,
-        DataKey::AssetPendingRequest,
-        DataKey::AssetHistory,
-        DataKey::PendingApprovals,
+        DataKey::Request(request_id),
+        DataKey::AssetPendingRequest(asset_id.clone()),
+        DataKey::AssetHistory(asset_id),
         DataKey::Rules,
     ] {
         let ttl = ttl_of(&env, &f.multisig_id, &key);
@@ -170,7 +168,7 @@ fn a_read_only_query_bumps_the_ttl() {
 
     // Age every entry back down below the threshold.
     env.ledger().set_sequence_number(AGE_OUT_SEQUENCE);
-    let before = ttl_of(&env, &f.multisig_id, &DataKey::Requests);
+    let before = ttl_of(&env, &f.multisig_id, &DataKey::Request(request_id));
     assert!(
         before < PERSISTENT_THRESHOLD,
         "test setup failed: entry is already at {} ledgers",
@@ -180,7 +178,7 @@ fn a_read_only_query_bumps_the_ttl() {
     // A pure read.
     f.multisig.get_request(&request_id);
 
-    let after = ttl_of(&env, &f.multisig_id, &DataKey::Requests);
+    let after = ttl_of(&env, &f.multisig_id, &DataKey::Request(request_id));
     assert!(
         after > PERSISTENT_THRESHOLD,
         "reading a request must extend its TTL, but it went from {} to {}",
@@ -196,16 +194,15 @@ fn a_paginated_query_bumps_the_ttl_too() {
     let f = Fixture::new(&env);
     let _ = f.request_transfer(&env, 3);
 
+    let history = DataKey::AssetHistory(BytesN::from_array(&env, &[3u8; 32]));
     env.ledger().set_sequence_number(AGE_OUT_SEQUENCE);
-    let before = ttl_of(&env, &f.multisig_id, &DataKey::AssetHistory);
+    let before = ttl_of(&env, &f.multisig_id, &history);
     assert!(before < PERSISTENT_THRESHOLD);
 
     f.multisig
         .get_asset_history(&BytesN::from_array(&env, &[3u8; 32]), &0, &10);
 
-    assert!(
-        ttl_of(&env, &f.multisig_id, &DataKey::AssetHistory) > PERSISTENT_THRESHOLD
-    );
+    assert!(ttl_of(&env, &f.multisig_id, &history) > PERSISTENT_THRESHOLD);
 }
 
 #[test]
@@ -221,9 +218,7 @@ fn approval_flags_are_bumped_on_write() {
         .approve_transfer_request(&f.approvers.get(0), &request_id);
 
     let key = (request_id, f.approvers.get(0));
-    let flag_ttl = env.as_contract(&f.multisig_id, || {
-        env.storage().persistent().get_ttl(&key)
-    });
+    let flag_ttl = env.as_contract(&f.multisig_id, || env.storage().persistent().get_ttl(&key));
     assert!(
         flag_ttl > PERSISTENT_THRESHOLD,
         "an approval flag was written at {} ledgers, below the threshold",

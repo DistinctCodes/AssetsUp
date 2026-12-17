@@ -178,11 +178,9 @@ impl MultisigWallet {
             return Err(Error::TransactionAlreadyExecuted);
         }
 
+        // No write here: an `Err` return would roll it back. `expire_transaction`
+        // records the status.
         if env.ledger().timestamp() > tx.deadline {
-            tx.status = TransactionStatus::Expired;
-            env.storage()
-                .persistent()
-                .set(&DataKey::Transaction(tx_id), &tx);
             return Err(Error::TransactionExpired);
         }
 
@@ -279,11 +277,9 @@ impl MultisigWallet {
             return Err(Error::Unauthorized);
         }
 
+        // No write here: an `Err` return would roll it back. `expire_transaction`
+        // records the status.
         if env.ledger().timestamp() > tx.deadline {
-            tx.status = TransactionStatus::Expired;
-            env.storage()
-                .persistent()
-                .set(&DataKey::Transaction(tx_id), &tx);
             return Err(Error::TransactionExpired);
         }
 
@@ -306,6 +302,29 @@ impl MultisigWallet {
 
         events::transaction_executed(&env, tx_id, &tx.initiator);
 
+        Ok(())
+    }
+
+    /// Records a pending transaction past its deadline as `Expired`. Anyone may
+    /// call it: the outcome depends only on stored state and the ledger clock.
+    pub fn expire_transaction(env: Env, tx_id: u64) -> Result<(), Error> {
+        let mut tx: Transaction = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Transaction(tx_id))
+            .ok_or(Error::TransactionNotFound)?;
+
+        if tx.status != TransactionStatus::Pending {
+            return Err(Error::TransactionAlreadyExecuted);
+        }
+        if env.ledger().timestamp() <= tx.deadline {
+            return Err(Error::TransactionNotExpired);
+        }
+
+        tx.status = TransactionStatus::Expired;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Transaction(tx_id), &tx);
         Ok(())
     }
 
@@ -505,6 +524,15 @@ impl MultisigWallet {
                     .instance()
                     .get(&DataKey::Owners)
                     .ok_or(Error::NotInitialized)?;
+                // Another proposal may have added this address since this one
+                // was raised. Return `Ok` so the cancellation is kept.
+                if owners.contains(&new_owner) {
+                    proposal.status = ProposalStatus::Cancelled;
+                    env.storage()
+                        .persistent()
+                        .set(&DataKey::Proposal(proposal_id), &proposal);
+                    return Ok(());
+                }
                 owners.push_back(new_owner.clone());
                 env.storage().instance().set(&DataKey::Owners, &owners);
 

@@ -823,3 +823,66 @@ fn the_approval_that_meets_the_threshold_wins_over_a_later_reject_in_the_same_le
 
     assert_eq!(ledger_position(&env), ledger);
 }
+
+#[test]
+fn each_request_has_its_own_storage_entry() {
+    let env = Env::default();
+    let f = Fixture::new(&env, 1, 2);
+    let mut ids = std::vec::Vec::new();
+    for seed in 1..=20u8 {
+        let asset_id = BytesN::from_array(&env, &[seed; 32]);
+        f.registry.register_asset(
+            &asset(&env, &f.multisig_address, asset_id.clone()),
+            &f.admin,
+        );
+        ids.push(f.multisig.create_transfer_request(
+            &f.admin,
+            &asset_id,
+            &category(&env),
+            &Address::generate(&env),
+            &BytesN::from_array(&env, &[0u8; 32]),
+            &(env.ledger().timestamp() + 100_000),
+            &None,
+        ));
+    }
+
+    env.as_contract(&f.multisig_address, || {
+        for id in ids {
+            assert!(env
+                .storage()
+                .persistent()
+                .has(&crate::storage::DataKey::Request(id)));
+        }
+    });
+}
+
+#[test]
+fn a_stale_approval_cannot_move_an_asset_that_changed_owner() {
+    let env = Env::default();
+    let f = Fixture::new(&env, 1, 2);
+    let asset_id = BytesN::from_array(&env, &[7u8; 32]);
+    f.registry.register_asset(
+        &asset(&env, &f.multisig_address, asset_id.clone()),
+        &f.admin,
+    );
+    let id = f.multisig.create_transfer_request(
+        &f.admin,
+        &asset_id,
+        &category(&env),
+        &Address::generate(&env),
+        &BytesN::from_array(&env, &[0u8; 32]),
+        &(env.ledger().timestamp() + 100_000),
+        &None,
+    );
+    f.multisig
+        .approve_transfer_request(&f.approvers.get(0).unwrap(), &id);
+
+    let elsewhere = Address::generate(&env);
+    f.registry
+        .transfer_asset_ownership(&asset_id, &elsewhere, &f.multisig_address);
+
+    f.multisig.execute_transfer(&f.admin, &id);
+
+    assert_eq!(f.multisig.get_request(&id).status, RequestStatus::Cancelled);
+    assert_eq!(f.registry.get_asset_info(&asset_id).owner, elsewhere);
+}
