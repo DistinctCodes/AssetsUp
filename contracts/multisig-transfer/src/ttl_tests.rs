@@ -127,9 +127,7 @@ fn asset(env: &Env, owner: &Address, id: BytesN<32>) -> assetsup::asset::Asset {
 /// Remaining ledgers on `key`, read inside the contract's own storage context so
 /// the key is namespaced to it.
 fn ttl_of(env: &Env, contract_id: &Address, key: &DataKey) -> u32 {
-    env.as_contract(contract_id, || {
-        env.storage().persistent().get_ttl(key)
-    })
+    env.as_contract(contract_id, || env.storage().persistent().get_ttl(key))
 }
 
 #[test]
@@ -220,9 +218,7 @@ fn approval_flags_are_bumped_on_write() {
         .approve_transfer_request(&f.approvers.get(0), &request_id);
 
     let key = (request_id, f.approvers.get(0));
-    let flag_ttl = env.as_contract(&f.multisig_id, || {
-        env.storage().persistent().get_ttl(&key)
-    });
+    let flag_ttl = env.as_contract(&f.multisig_id, || env.storage().persistent().get_ttl(&key));
     assert!(
         flag_ttl > PERSISTENT_THRESHOLD,
         "an approval flag was written at {} ledgers, below the threshold",

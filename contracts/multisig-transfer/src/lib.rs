@@ -549,7 +549,11 @@ impl MultiSigTransferContract {
     /// lets a keeper sweep expired requests without the contract having to hold
     /// a keeper key. `caller` is retained for the audit trail only and is
     /// intentionally not authenticated.
-    pub fn expire_transfer_request(e: Env, caller: Address, request_id: u64) -> Result<(), MultiSigError> {
+    pub fn expire_transfer_request(
+        e: Env,
+        caller: Address,
+        request_id: u64,
+    ) -> Result<(), MultiSigError> {
         let (_admin, _registry) = utils::require_init(&e)?;
         let _ = caller;
 

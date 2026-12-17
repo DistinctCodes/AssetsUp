@@ -16,9 +16,9 @@ pub enum DataKey {
     AssetPendingRequest(BytesN<32>), // u64
     AssetHistory(BytesN<32>),        // Vec<u64>
     CategoryPending(BytesN<32>),     // Vec<u64>, only requests still Pending
-    PendingAdmin,        // Address (absent unless an admin transfer is in flight)
+    PendingAdmin,                    // Address (absent unless an admin transfer is in flight)
 
-    Paused,              // bool
+    Paused, // bool
 }
 
 /// Every setter below extends the entry's TTL *after* writing it.
@@ -52,7 +52,10 @@ pub fn clear_pending_admin(e: &Env) {
 }
 
 pub fn is_paused(e: &Env) -> bool {
-    e.storage().persistent().get(&DataKey::Paused).unwrap_or(false)
+    e.storage()
+        .persistent()
+        .get(&DataKey::Paused)
+        .unwrap_or(false)
 }
 
 pub fn set_paused(e: &Env, paused: bool) {
