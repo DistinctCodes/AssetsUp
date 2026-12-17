@@ -65,7 +65,8 @@ pub fn create_policy(env: Env, asset_id: BytesN<32>, policy_data: InsurancePolic
     let admin: Address = store
         .get(&GlobalDataKey::Admin)
         .unwrap_or_else(|| crate::handle_error(&env, crate::Error::NotInitialized));
-    if policy_data.insurer != admin && !store.has(&DataKey::ApprovedInsurer(policy_data.insurer.clone()))
+    if policy_data.insurer != admin
+        && !store.has(&DataKey::ApprovedInsurer(policy_data.insurer.clone()))
     {
         crate::handle_error(&env, crate::Error::Unauthorized);
     }
