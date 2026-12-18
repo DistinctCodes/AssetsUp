@@ -24,10 +24,6 @@ export default function ReportBuilderPage() {
     URL.revokeObjectURL(url);
   };
 
-  const exportPDF = async () => {
-    alert("PDF export coming soon");
-  };
-
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -38,7 +34,6 @@ export default function ReportBuilderPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={exportCSV}><Download className="w-4 h-4 mr-1" /> CSV</Button>
-          <Button variant="outline" onClick={exportPDF}><Download className="w-4 h-4 mr-1" /> PDF</Button>
         </div>
       </div>
 
