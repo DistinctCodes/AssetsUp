@@ -24,29 +24,38 @@ export default function ReservationsPage() {
   const [tab, setTab] = useState<Tab>("my");
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showBooking, setShowBooking] = useState(false);
   const userId = useAuthStore((s) => s.user?.id);
 
-  useEffect(() => {
+  const loadReservations = () => {
     // "My reservations" is GET /reservations?userId=<me>, so wait for the user.
     if (tab === "my" && !userId) return;
     setLoading(true);
+    setError(null);
     const request =
       tab === "my" && userId
         ? reservationsApiClient.listMine(userId)
         : reservationsApiClient.listAll();
     request
-      .then(setReservations)
-      .catch(() => setReservations([]))
+      .then((data) => {
+        setReservations(data);
+        setError(null);
+      })
+      .catch((err) => {
+        setReservations([]);
+        setError(err instanceof Error ? err.message : "Could not load reservations.");
+      })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadReservations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, userId]);
 
   const reload = () => {
-    const request =
-      tab === "my" && userId
-        ? reservationsApiClient.listMine(userId)
-        : reservationsApiClient.listAll();
-    request.then(setReservations).catch(() => undefined);
+    loadReservations();
   };
 
   const pendingConfirmations = reservations.filter((r) => r.status === "PENDING");
@@ -100,6 +109,12 @@ export default function ReservationsPage() {
         {loading ? (
           <div className="bg-white border rounded-xl p-12 text-center">
             <p className="text-gray-400">Loading reservations...</p>
+          </div>
+        ) : error ? (
+          <div className="bg-white border rounded-xl p-12 text-center">
+            <p className="text-gray-700 font-medium">Could not load reservations</p>
+            <p className="text-sm text-gray-500 mt-1">{error}</p>
+            <Button className="mt-4" onClick={loadReservations}>Retry</Button>
           </div>
         ) : currentList.length === 0 ? (
           <div className="bg-white border rounded-xl p-12 text-center">
