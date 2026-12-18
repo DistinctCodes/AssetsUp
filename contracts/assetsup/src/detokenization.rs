@@ -4,7 +4,7 @@ use crate::types::{
     TokenizedAsset,
 };
 use crate::voting;
-use soroban_sdk::{Address, Env};
+use soroban_sdk::{Address, Env, Vec};
 
 /// Minimum delay between tokenizing an asset and proposing its detokenization.
 ///
@@ -13,7 +13,18 @@ use soroban_sdk::{Address, Env};
 /// enough that any such round-trip is visible off-chain before it completes.
 pub const DETOKENIZE_COOLDOWN_SECONDS: u64 = 7 * 24 * 60 * 60;
 
-/// Propose detokenization (requires voting)
+fn remove_if_present<K: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(
+    store: &soroban_sdk::storage::Persistent,
+    key: &K,
+) {
+    if store.has(key) {
+        store.remove(key);
+    }
+}
+
+/// Propose detokenization (requires voting).
+///
+/// Callers must authorize `proposer` at the contract entrypoint before invoking.
 pub fn propose_detokenization(env: &Env, asset_id: u64, proposer: Address) -> Result<u64, Error> {
     let store = env.storage().persistent();
 
@@ -21,24 +32,25 @@ pub fn propose_detokenization(env: &Env, asset_id: u64, proposer: Address) -> Re
     let key = TokenDataKey::TokenizedAsset(asset_id);
     let tokenized_asset: TokenizedAsset = store.get(&key).ok_or(Error::AssetNotTokenized)?;
 
-    // Enforce the post-tokenization cooldown.
-    let cooldown_until = tokenized_asset.tokenization_timestamp + DETOKENIZE_COOLDOWN_SECONDS;
+    // Enforce the post-tokenization cooldown using saturating arithmetic.
+    let cooldown_until = tokenized_asset
+        .tokenization_timestamp
+        .saturating_add(DETOKENIZE_COOLDOWN_SECONDS);
     if env.ledger().timestamp() < cooldown_until {
         return Err(Error::DetokenizationCooldownActive);
     }
 
-    // Check if proposal already exists
+    // Reject duplicate active proposals; allow re-proposing after prior rejection/execution
+    // only if the proposal state is not currently Active.
     let proposal_key = TokenDataKey::DetokenizationProposal(asset_id);
-    if store.has(&proposal_key) {
-        if let Some(DetokenizationProposal::Active(_)) =
-            store.get::<_, DetokenizationProposal>(&proposal_key)
-        {
-            return Err(Error::DetokenizationAlreadyProposed);
-        }
+    if let Some(DetokenizationProposal::Active(_)) =
+        store.get::<_, DetokenizationProposal>(&proposal_key)
+    {
+        return Err(Error::DetokenizationAlreadyProposed);
     }
 
-    // Create proposal
-    let proposal_id = asset_id; // Use asset_id as proposal_id for simplicity
+    // Create proposal (asset_id is used as the deterministic proposal identifier).
+    let proposal_id = asset_id;
     let timestamp = env.ledger().timestamp();
 
     let proposal = DetokenizationProposal::Active(ActiveProposal {
@@ -52,8 +64,10 @@ pub fn propose_detokenization(env: &Env, asset_id: u64, proposer: Address) -> Re
     Ok(proposal_id)
 }
 
-/// Execute detokenization if vote passed
-/// This will remove all tokens from circulation and clear tokenization records
+/// Execute detokenization if vote passed.
+///
+/// Removes all token holder records, locks, unclaimed dividends, metadata, and
+/// tokenization state, then unlinks the underlying registry asset.
 pub fn execute_detokenization(env: &Env, asset_id: u64, proposal_id: u64) -> Result<(), Error> {
     let store = env.storage().persistent();
 
@@ -61,18 +75,18 @@ pub fn execute_detokenization(env: &Env, asset_id: u64, proposal_id: u64) -> Res
     let key = TokenDataKey::TokenizedAsset(asset_id);
     let tokenized_asset: TokenizedAsset = store.get(&key).ok_or(Error::AssetNotTokenized)?;
 
-    // Check if proposal is active
+    // Verify proposal is active and matches the requested proposal_id
     let proposal_key = TokenDataKey::DetokenizationProposal(asset_id);
-    match store.get::<_, DetokenizationProposal>(&proposal_key) {
-        Some(DetokenizationProposal::Active(_)) => {
-            // Continue
-        }
-        _ => {
-            return Err(Error::InvalidProposal);
-        }
+    let active_proposal = match store.get::<_, DetokenizationProposal>(&proposal_key) {
+        Some(DetokenizationProposal::Active(active)) => active,
+        _ => return Err(Error::InvalidProposal),
+    };
+
+    if active_proposal.proposal_id != proposal_id {
+        return Err(Error::InvalidProposal);
     }
 
-    // Check if proposal passed (>50% votes)
+    // Check if proposal passed (strictly greater than 50% votes)
     let passed = voting::proposal_passed(env, asset_id, proposal_id)?;
     if !passed {
         return Err(Error::DetokenizationNotApproved);
@@ -84,59 +98,26 @@ pub fn execute_detokenization(env: &Env, asset_id: u64, proposal_id: u64) -> Res
     // Clear all votes BEFORE removing TokenizedAsset (voting module needs it)
     voting::clear_proposal_votes(env, asset_id, proposal_id)?;
 
-    // Get list of all token holders before clearing
+    // Read holder list before removing holder-scoped entries
     let holders_list_key = TokenDataKey::TokenHoldersList(asset_id);
-    let holders = store
-        .get::<_, soroban_sdk::Vec<Address>>(&holders_list_key)
+    let holders: Vec<Address> = store
+        .get(&holders_list_key)
         .ok_or(Error::AssetNotTokenized)?;
 
-    // Remove all token holder records
     for holder in holders.iter() {
-        let holder_key = TokenDataKey::TokenHolder(asset_id, holder.clone());
-        if store.has(&holder_key) {
-            store.remove(&holder_key);
-        }
-
-        // Remove any token locks
-        let lock_key = TokenDataKey::TokenLockedUntil(asset_id, holder.clone());
-        if store.has(&lock_key) {
-            store.remove(&lock_key);
-        }
-
-        // Remove unclaimed dividends
-        let dividend_key = TokenDataKey::UnclaimedDividend(asset_id, holder);
-        if store.has(&dividend_key) {
-            store.remove(&dividend_key);
-        }
+        remove_if_present(&store, &TokenDataKey::TokenHolder(asset_id, holder.clone()));
+        remove_if_present(
+            &store,
+            &TokenDataKey::TokenLockedUntil(asset_id, holder.clone()),
+        );
+        remove_if_present(&store, &TokenDataKey::UnclaimedDividend(asset_id, holder));
     }
 
-    // Remove token holders list
-    if store.has(&holders_list_key) {
-        store.remove(&holders_list_key);
-    }
-
-    // Remove transfer restrictions
-    let restriction_key = TokenDataKey::TransferRestriction(asset_id);
-    if store.has(&restriction_key) {
-        store.remove(&restriction_key);
-    }
-
-    // Remove whitelist
-    let whitelist_key = TokenDataKey::Whitelist(asset_id);
-    if store.has(&whitelist_key) {
-        store.remove(&whitelist_key);
-    }
-
-    // Remove token metadata
-    let metadata_key = TokenDataKey::TokenMetadata(asset_id);
-    if store.has(&metadata_key) {
-        store.remove(&metadata_key);
-    }
-
-    // Remove the tokenized asset record (this eliminates all tokens from circulation)
-    if store.has(&key) {
-        store.remove(&key);
-    }
+    remove_if_present(&store, &holders_list_key);
+    remove_if_present(&store, &TokenDataKey::TransferRestriction(asset_id));
+    remove_if_present(&store, &TokenDataKey::Whitelist(asset_id));
+    remove_if_present(&store, &TokenDataKey::TokenMetadata(asset_id));
+    remove_if_present(&store, &key);
 
     // The registry asset is no longer represented by tokens, so it can be
     // transferred and retired again.
@@ -156,7 +137,7 @@ pub fn execute_detokenization(env: &Env, asset_id: u64, proposal_id: u64) -> Res
     Ok(())
 }
 
-/// Reject detokenization proposal
+/// Reject an active detokenization proposal and clear its votes.
 #[allow(dead_code)]
 pub fn reject_detokenization(env: &Env, asset_id: u64) -> Result<(), Error> {
     let store = env.storage().persistent();
@@ -165,14 +146,12 @@ pub fn reject_detokenization(env: &Env, asset_id: u64) -> Result<(), Error> {
     let key = TokenDataKey::TokenizedAsset(asset_id);
     let _: TokenizedAsset = store.get(&key).ok_or(Error::AssetNotTokenized)?;
 
-    // Get proposal
     let proposal_key = TokenDataKey::DetokenizationProposal(asset_id);
     let proposal: DetokenizationProposal =
         store.get(&proposal_key).ok_or(Error::InvalidProposal)?;
 
     match proposal {
         DetokenizationProposal::Active(ActiveProposal { proposal_id, .. }) => {
-            // Mark as rejected
             let timestamp = env.ledger().timestamp();
             let rejected_proposal = DetokenizationProposal::Rejected(RejectedProposal {
                 proposal_id,
@@ -180,7 +159,6 @@ pub fn reject_detokenization(env: &Env, asset_id: u64) -> Result<(), Error> {
             });
             store.set(&proposal_key, &rejected_proposal);
 
-            // Clear votes
             voting::clear_proposal_votes(env, asset_id, proposal_id)?;
 
             Ok(())
@@ -189,7 +167,7 @@ pub fn reject_detokenization(env: &Env, asset_id: u64) -> Result<(), Error> {
     }
 }
 
-/// Get detokenization proposal status
+/// Get detokenization proposal status.
 pub fn get_detokenization_proposal(
     env: &Env,
     asset_id: u64,
@@ -200,7 +178,7 @@ pub fn get_detokenization_proposal(
     store.get(&key).ok_or(Error::InvalidProposal)
 }
 
-/// Check if detokenization is in progress
+/// Check if detokenization is currently active.
 pub fn is_detokenization_active(env: &Env, asset_id: u64) -> Result<bool, Error> {
     let store = env.storage().persistent();
 
