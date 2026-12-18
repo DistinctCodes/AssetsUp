@@ -8,23 +8,6 @@ import { ConditionBadge } from "@/components/assets/condition-badge";
 import { useMyAssets, useMyRequests } from "@/lib/query/hooks/useMyAssets";
 import { useAuthStore } from "@/store/auth.store";
 
-interface AssetItem {
-  id: string;
-  assetId: string;
-  name: string;
-  status: string;
-  condition: string;
-  imageUrls?: string[] | null;
-}
-
-interface RequestItem {
-  id: string;
-  title: string;
-  type: string;
-  status: string;
-  createdAt: string;
-}
-
 function formatDate(value: string): string {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
@@ -58,34 +41,14 @@ export default function MyAssetsPage() {
     isLoading,
     isError: assetsError,
     refetch: refetchAssets,
-  } = useMyAssets(user?.id) as {
-    data?: AssetItem[];
-    isLoading: boolean;
-    isError?: boolean;
-    refetch?: () => void;
-  };
+  } = useMyAssets(user?.id);
 
   const {
     data: requests = [],
     isLoading: requestsLoading,
     isError: requestsError,
     refetch: refetchRequests,
-  } = useMyRequests(user?.id) as {
-    data?: RequestItem[];
-    isLoading: boolean;
-    isError?: boolean;
-    refetch?: () => void;
-  };
-
-  const handleReportIssue = (asset: AssetItem) => {
-    // Wire to your issue-reporting modal or route, e.g. `/requests/new?type=issue&assetId=${asset.id}`
-    void asset;
-  };
-
-  const handleRequestTransfer = (asset: AssetItem) => {
-    // Wire to your transfer-request modal or route, e.g. `/requests/new?type=transfer&assetId=${asset.id}`
-    void asset;
-  };
+  } = useMyRequests(user?.id);
 
   const markImageBroken = (id: string) => {
     setBrokenImages((prev) => {
@@ -162,17 +125,15 @@ export default function MyAssetsPage() {
               <p className="text-sm font-medium text-red-700">
                 Could not load your assigned assets.
               </p>
-              {refetchAssets && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => void refetchAssets()}
-                >
-                  Retry
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => void refetchAssets()}
+              >
+                Retry
+              </Button>
             </div>
           ) : assets.length === 0 ? (
             <div className="bg-white border border-gray-200 rounded-xl p-12 text-center">
@@ -204,7 +165,7 @@ export default function MyAssetsPage() {
 
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-gray-900 truncate">{asset.name}</p>
-                    <p className="text-xs text-gray-500 font-mono">{asset.assetId}</p>
+                    <p className="text-xs text-gray-500 font-mono">{asset.assetTag}</p>
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
@@ -217,7 +178,6 @@ export default function MyAssetsPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => handleReportIssue(asset)}
                     >
                       <AlertTriangle className="w-3.5 h-3.5 mr-1" />
                       Report Issue
@@ -226,7 +186,6 @@ export default function MyAssetsPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => handleRequestTransfer(asset)}
                     >
                       <ArrowRightLeft className="w-3.5 h-3.5 mr-1" />
                       Request Transfer
@@ -258,17 +217,15 @@ export default function MyAssetsPage() {
               <p className="text-sm font-medium text-red-700">
                 Could not load your requests.
               </p>
-              {refetchRequests && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => void refetchRequests()}
-                >
-                  Retry
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => void refetchRequests()}
+              >
+                Retry
+              </Button>
             </div>
           ) : requests.length === 0 ? (
             <div className="bg-white border border-gray-200 rounded-xl p-12 text-center">

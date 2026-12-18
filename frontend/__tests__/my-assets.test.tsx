@@ -17,7 +17,7 @@ import MyAssetsPage from '@/app/(dashboard)/my-assets/page';
 const mockedApi = api as jest.Mocked<typeof api>;
 
 const asset = (id: string): Asset =>
-  ({ id, assetId: `AST-${id}`, name: `Laptop ${id}`, status: AssetStatus.ASSIGNED, condition: 'GOOD', imageUrls: [] }) as unknown as Asset;
+  ({ id, assetTag: `AST-${id}`, name: `Laptop ${id}`, status: AssetStatus.ASSIGNED, condition: 'GOOD', imageUrls: [] }) as unknown as Asset;
 
 const renderPage = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
