@@ -110,7 +110,7 @@ describe('My Assets page', () => {
 
     expect(await screen.findByText('Laptop 1')).toBeInTheDocument();
     expect(screen.getByText('Laptop 2')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /my assets \(2\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /my assets \(2\)/i })).toBeInTheDocument();
     expect(mockedApi.get).toHaveBeenCalledWith('/assets', { params: { assignedToId: 'me', page: 1, limit: 100 } });
   });
 
@@ -122,8 +122,8 @@ describe('My Assets page', () => {
     }) as never);
 
     renderPage();
-    await waitFor(() => expect(screen.getByRole('button', { name: /my requests \(1\)/i })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /my requests/i }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /my requests \(1\)/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('tab', { name: /my requests/i }));
 
     expect(await screen.findByText('Transfer request for asset a-1')).toBeInTheDocument();
     expect(screen.getByText('PENDING')).toBeInTheDocument();
