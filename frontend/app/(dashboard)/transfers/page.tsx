@@ -10,8 +10,10 @@ import {
   useApproveTransfer,
   useRejectTransfer,
   useCancelTransfer,
+  useCompleteTransfer,
 } from "@/lib/query/hooks/useTransfers";
 import { TransferStatus } from "@/lib/api/transfers";
+import { useAuthStore } from "@/store/auth.store";
 
 const STATUS_COLORS: Record<string, string> = {
   PENDING: "bg-yellow-100 text-yellow-700",
@@ -27,11 +29,14 @@ export default function TransfersPage() {
   const [tab, setTab] = useState<Tab>("pending");
   const [rejectTarget, setRejectTarget] = useState<{ id: string } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const user = useAuthStore((s) => s.user);
+  const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
 
   const { data, isLoading } = useTransfers({ page: 1, limit: 100 });
   const approveMutation = useApproveTransfer();
   const rejectMutation = useRejectTransfer();
   const cancelMutation = useCancelTransfer();
+  const completeMutation = useCompleteTransfer();
 
   const transfers = data?.items ?? [];
   const pending = transfers.filter((t) => t.status === TransferStatus.PENDING);
@@ -58,6 +63,10 @@ export default function TransfersPage() {
 
   const handleCancel = (id: string) => {
     cancelMutation.mutate(id);
+  };
+
+  const handleComplete = (id: string) => {
+    completeMutation.mutate(id);
   };
 
   return (
@@ -122,6 +131,11 @@ export default function TransfersPage() {
                   )}
                   {tab === "history" && t.status === TransferStatus.PENDING && (
                     <Button variant="outline" size="sm" onClick={() => handleCancel(t.id)} disabled={cancelMutation.isPending}>Cancel</Button>
+                  )}
+                  {tab === "history" && t.status === TransferStatus.APPROVED && canManage && (
+                    <Button size="sm" onClick={() => handleComplete(t.id)} disabled={completeMutation.isPending}>
+                      <Check className="w-3 h-3 mr-1" /> Complete
+                    </Button>
                   )}
                 </div>
               </div>
