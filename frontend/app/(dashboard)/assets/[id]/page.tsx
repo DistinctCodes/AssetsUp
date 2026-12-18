@@ -270,12 +270,9 @@ function TransferAssetModal({
 }) {
   const { data: departments = [] } = useDepartments();
   const [departmentId, setDepartmentId] = useState("");
-  const [location, setLocation] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
-  const { mutate, isPending } = useTransferAsset(assetId, {
-    onSuccess: onClose,
-  });
+  const { mutate, isPending } = useTransferAsset(assetId);
 
   const handleSubmit = () => {
     if (!departmentId) {
@@ -286,10 +283,11 @@ function TransferAssetModal({
     mutate(
       {
         departmentId,
-        location: location.trim() || undefined,
         notes: notes.trim() || undefined,
       },
       {
+        // Passed here, not to the hook, so the hook still refreshes the asset.
+        onSuccess: onClose,
         onError: (err) => setError(err?.message || "Failed to transfer asset."),
       },
     );
@@ -321,17 +319,6 @@ function TransferAssetModal({
                   </option>
                 ))}
             </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
-              Location
-            </label>
-            <input
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder="Optional destination location"
-            />
           </div>
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
@@ -377,9 +364,7 @@ function UpdateStatusModal({
   const [status, setStatus] = useState<AssetStatus | "">(transitions[0] ?? "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
-  const { mutate, isPending } = useUpdateAssetStatus(assetId, {
-    onSuccess: onClose,
-  });
+  const { mutate, isPending } = useUpdateAssetStatus(assetId);
 
   const handleSubmit = () => {
     if (!status) {
@@ -390,6 +375,7 @@ function UpdateStatusModal({
     mutate(
       { status, reason: reason.trim() || undefined },
       {
+        onSuccess: onClose,
         onError: (err) => setError(err?.message || "Failed to update status."),
       },
     );
