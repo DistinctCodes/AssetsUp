@@ -9,7 +9,11 @@ const users: AppUser[] = [
 ];
 
 jest.mock('@/lib/query/hooks/useUsers', () => ({
-  useUsersList: () => ({ data: users, isLoading: false }),
+  // Mirrors GET /users, which applies the role filter and returns a page.
+  useUsersList: (params?: { role?: string }) => {
+    const data = users.filter((u) => !params?.role || u.role === params.role);
+    return { data: { items: data, total: data.length, page: 1, limit: 20 }, isLoading: false };
+  },
   useUpdateUserRole: () => ({ mutate: jest.fn(), isPending: false }),
   useToggleUserActive: () => ({ mutateAsync: jest.fn(), isPending: false }),
   useInviteUser: () => ({ mutateAsync: jest.fn(), isPending: false }),
