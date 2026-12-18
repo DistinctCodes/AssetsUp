@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronRight,
@@ -29,26 +29,49 @@ interface TreeNode extends Location {
 function buildTree(locations: Location[]): TreeNode[] {
   const nodes = new Map<string, TreeNode>();
   locations.forEach((loc) => nodes.set(loc.id, { ...loc, children: [] }));
+
   const roots: TreeNode[] = [];
+  const attached = new Set<string>();
+
   nodes.forEach((node) => {
-    if (node.parentLocationId && nodes.has(node.parentLocationId)) {
-      nodes.get(node.parentLocationId)!.children.push(node);
+    const parentId = node.parentLocationId;
+    if (parentId && parentId !== node.id && nodes.has(parentId)) {
+      nodes.get(parentId)!.children.push(node);
+      attached.add(node.id);
     } else {
       roots.push(node);
     }
   });
-  const sortRec = (list: TreeNode[]) => {
+
+  // Detect any detached cycles so roots still render cleanly
+  nodes.forEach((node) => {
+    if (!attached.has(node.id) && !roots.some((r) => r.id === node.id)) {
+      roots.push(node);
+    }
+  });
+
+  const sortRec = (list: TreeNode[], ancestors: Set<string>) => {
     list.sort((a, b) => a.name.localeCompare(b.name));
-    list.forEach((n) => sortRec(n.children));
+    list.forEach((node) => {
+      if (ancestors.has(node.id)) {
+        node.children = [];
+        return;
+      }
+      const nextAncestors = new Set(ancestors);
+      nextAncestors.add(node.id);
+      sortRec(node.children, nextAncestors);
+    });
   };
-  sortRec(roots);
+
+  sortRec(roots, new Set<string>());
   return roots;
 }
 
 function errorMessage(err: unknown, fallback: string): string {
-  return (
-    (err as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback
-  );
+  const data = (
+    err as { response?: { data?: { message?: string; error?: { message?: string } } } }
+  )?.response?.data;
+  return data?.error?.message || data?.message || fallback;
 }
 
 export default function LocationsPage() {
@@ -56,7 +79,7 @@ export default function LocationsPage() {
   const { data: locations = [], isLoading } = useLocations();
   const tree = useMemo(() => buildTree(locations), [locations]);
 
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [formTarget, setFormTarget] = useState<{
     mode: "create" | "edit";
     parentLocationId?: string;
@@ -104,7 +127,9 @@ export default function LocationsPage() {
 
       <div className="bg-white rounded-xl border border-gray-200 p-2">
         {isLoading ? (
-          <div className="text-sm text-gray-400 text-center py-12">Loading locations...</div>
+          <div className="text-sm text-gray-400 text-center py-12">
+            Loading locations...
+          </div>
         ) : tree.length === 0 ? (
           <div className="text-center py-16">
             <div className="flex justify-center mb-3">
@@ -153,11 +178,15 @@ export default function LocationsPage() {
         <ConfirmDialog
           title="Delete location?"
           message={
-            deleteError ||
-            `"${deleteTarget.name}" will be permanently deleted. This is blocked if it still has assets or child locations.`
+            deleteError
+              ? `${deleteError} ("${deleteTarget.name}")`
+              : `"${deleteTarget.name}" will be permanently deleted. This is blocked if it still has assets or child locations.`
           }
           onConfirm={handleDelete}
-          onCancel={() => setDeleteTarget(null)}
+          onCancel={() => {
+            setDeleteError("");
+            setDeleteTarget(null);
+          }}
           loading={deleteLocation.isPending}
         />
       )}
@@ -194,9 +223,11 @@ function LocationRow({
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
       >
         <button
+          type="button"
           onClick={() => hasChildren && onToggle(node.id)}
           className="w-5 h-5 flex items-center justify-center text-gray-400 flex-shrink-0"
-          aria-label={isExpanded ? "Collapse" : "Expand"}
+          aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
+          aria-expanded={hasChildren ? isExpanded : undefined}
           disabled={!hasChildren}
         >
           {hasChildren ? (
@@ -209,12 +240,15 @@ function LocationRow({
         </button>
 
         <button
+          type="button"
           onClick={() => onFilterAssets(node.id)}
           className="flex items-center gap-2 min-w-0 text-left flex-1"
           title="View assets at this location"
         >
           <span className="font-medium text-gray-900 truncate">{node.name}</span>
-          <span className="text-xs text-gray-400 font-mono flex-shrink-0">{node.code}</span>
+          <span className="text-xs text-gray-400 font-mono flex-shrink-0">
+            {node.code}
+          </span>
           <span className="text-xs text-gray-400 flex-shrink-0">{node.type}</span>
         </button>
 
@@ -223,25 +257,31 @@ function LocationRow({
           {node.totalAssetCount}
         </span>
 
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+        <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
           <button
+            type="button"
             onClick={() => onAddChild(node.id)}
             className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
             title="Add child location"
+            aria-label={`Add child location under ${node.name}`}
           >
             <Plus size={14} />
           </button>
           <button
+            type="button"
             onClick={() => onEdit(node)}
             className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
             title="Edit location"
+            aria-label={`Edit ${node.name}`}
           >
             <Pencil size={14} />
           </button>
           <button
+            type="button"
             onClick={() => onDelete(node)}
             className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg"
             title="Delete location"
+            aria-label={`Delete ${node.name}`}
           >
             <Trash2 size={14} />
           </button>
@@ -284,7 +324,9 @@ function LocationFormModal({
 }) {
   const [name, setName] = useState(location?.name || "");
   const [code, setCode] = useState(location?.code || "");
-  const [type, setType] = useState<LocationType>(location?.type || LocationType.BUILDING);
+  const [type, setType] = useState<LocationType>(
+    location?.type || LocationType.BUILDING,
+  );
   const [address, setAddress] = useState(location?.address || "");
   const [parentId, setParentId] = useState(
     location?.parentLocationId || parentLocationId || "",
@@ -295,6 +337,16 @@ function LocationFormModal({
   const updateLocation = useUpdateLocation();
   const isPending = createLocation.isPending || updateLocation.isPending;
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isPending) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose, isPending]);
+
   // Prevent moving a location under itself or one of its own descendants
   const invalidParentIds = useMemo(() => {
     if (!location) return new Set<string>();
@@ -303,7 +355,11 @@ function LocationFormModal({
     while (added) {
       added = false;
       for (const loc of allLocations) {
-        if (loc.parentLocationId && invalid.has(loc.parentLocationId) && !invalid.has(loc.id)) {
+        if (
+          loc.parentLocationId &&
+          invalid.has(loc.parentLocationId) &&
+          !invalid.has(loc.id)
+        ) {
           invalid.add(loc.id);
           added = true;
         }
@@ -314,7 +370,9 @@ function LocationFormModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !code.trim()) {
+    const trimmedName = name.trim();
+    const trimmedCode = code.trim();
+    if (!trimmedName || !trimmedCode) {
       setError("Name and code are required");
       return;
     }
@@ -322,8 +380,8 @@ function LocationFormModal({
     try {
       if (mode === "create") {
         await createLocation.mutateAsync({
-          name: name.trim(),
-          code: code.trim(),
+          name: trimmedName,
+          code: trimmedCode,
           type,
           address: address.trim() || undefined,
           parentLocationId: parentId || undefined,
@@ -332,8 +390,8 @@ function LocationFormModal({
         await updateLocation.mutateAsync({
           id: location.id,
           data: {
-            name: name.trim(),
-            code: code.trim(),
+            name: trimmedName,
+            code: trimmedCode,
             type,
             address: address.trim() || undefined,
             parentLocationId: parentId || undefined,
@@ -347,11 +405,22 @@ function LocationFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="location-modal-title"
+    >
+      <div
+        className="absolute inset-0 bg-black/40"
+        onClick={() => !isPending && onClose()}
+      />
       <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
-          <h2 className="text-base font-semibold text-gray-900">
+          <h2
+            id="location-modal-title"
+            className="text-base font-semibold text-gray-900"
+          >
             {mode === "create" ? "New Location" : "Edit Location"}
           </h2>
 
@@ -371,8 +440,14 @@ function LocationFormModal({
           />
 
           <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-gray-700">Type</label>
+            <label
+              htmlFor="loc-type"
+              className="text-sm font-medium text-gray-700"
+            >
+              Type
+            </label>
             <select
+              id="loc-type"
               value={type}
               onChange={(e) => setType(e.target.value as LocationType)}
               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900"
@@ -386,8 +461,14 @@ function LocationFormModal({
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-gray-700">Parent location</label>
+            <label
+              htmlFor="loc-parent"
+              className="text-sm font-medium text-gray-700"
+            >
+              Parent location
+            </label>
             <select
+              id="loc-parent"
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900"
@@ -412,13 +493,22 @@ function LocationFormModal({
           />
 
           {error && (
-            <p className="text-sm text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+            <p
+              role="alert"
+              className="text-sm text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            >
               {error}
             </p>
           )}
 
           <div className="flex gap-3 pt-2">
-            <Button type="button" variant="outline" className="flex-1" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              onClick={onClose}
+              disabled={isPending}
+            >
               Cancel
             </Button>
             <Button type="submit" className="flex-1" loading={isPending}>
