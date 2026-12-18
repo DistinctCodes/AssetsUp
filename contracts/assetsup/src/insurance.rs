@@ -1,5 +1,9 @@
 #![allow(dead_code)]
 
+// Authorization boundary: every caller is authenticated by the wrapper in
+// `lib.rs` before it reaches this module. Soroban rejects a second
+// `require_auth` for the same address in one call, so do not add any here.
+
 use crate::audit;
 use crate::Error;
 use soroban_sdk::{contracttype, log, Address, BytesN, Env, String, Vec};
@@ -108,9 +112,6 @@ pub fn create_policy(env: Env, policy: InsurancePolicy) -> Result<(), Error> {
         return Err(Error::InvalidPolicyTerms);
     }
 
-    // The holder must consent so policies cannot be opened without their knowledge.
-    policy.holder.require_auth();
-
     let key = DataKey::Policy(policy.policy_id.clone());
     let store = env.storage().persistent();
 
@@ -141,8 +142,6 @@ pub fn create_policy(env: Env, policy: InsurancePolicy) -> Result<(), Error> {
 
 /// Cancel a policy (authorized by holder or insurer).
 pub fn cancel_policy(env: Env, policy_id: BytesN<32>, caller: Address) -> Result<(), Error> {
-    caller.require_auth();
-
     let store = env.storage().persistent();
     let key = DataKey::Policy(policy_id.clone());
 
@@ -173,8 +172,6 @@ pub fn cancel_policy(env: Env, policy_id: BytesN<32>, caller: Address) -> Result
 
 /// Suspend a policy (insurer only).
 pub fn suspend_policy(env: Env, policy_id: BytesN<32>, insurer: Address) -> Result<(), Error> {
-    insurer.require_auth();
-
     let store = env.storage().persistent();
     let key = DataKey::Policy(policy_id.clone());
 
@@ -226,8 +223,6 @@ pub fn renew_policy(
     new_premium: i128,
     insurer: Address,
 ) -> Result<(), Error> {
-    insurer.require_auth();
-
     let store = env.storage().persistent();
     let key = DataKey::Policy(policy_id.clone());
 
@@ -275,8 +270,6 @@ pub fn get_asset_policies(env: Env, asset_id: BytesN<32>) -> Vec<BytesN<32>> {
 
 /// File a new insurance claim against an active policy.
 pub fn file_insurance_claim(env: Env, claim: InsuranceClaim) -> Result<(), Error> {
-    claim.claimant.require_auth();
-
     let store = env.storage().persistent();
     let policy_key = DataKey::Policy(claim.policy_id.clone());
 
@@ -329,8 +322,6 @@ pub fn mark_insurance_claim_under_review(
     claim_id: BytesN<32>,
     insurer: Address,
 ) -> Result<(), Error> {
-    insurer.require_auth();
-
     let store = env.storage().persistent();
     let claim_key = DataKey::Claim(claim_id.clone());
 
@@ -361,8 +352,6 @@ pub fn approve_insurance_claim(
     insurer: Address,
     approved_amount: i128,
 ) -> Result<(), Error> {
-    insurer.require_auth();
-
     let store = env.storage().persistent();
     let claim_key = DataKey::Claim(claim_id.clone());
 
@@ -419,8 +408,6 @@ pub fn reject_insurance_claim(
     claim_id: BytesN<32>,
     insurer: Address,
 ) -> Result<(), Error> {
-    insurer.require_auth();
-
     let store = env.storage().persistent();
     let claim_key = DataKey::Claim(claim_id.clone());
 
@@ -450,8 +437,6 @@ pub fn dispute_insurance_claim(
     claim_id: BytesN<32>,
     claimant: Address,
 ) -> Result<(), Error> {
-    claimant.require_auth();
-
     let store = env.storage().persistent();
     let claim_key = DataKey::Claim(claim_id.clone());
 
@@ -473,9 +458,10 @@ pub fn dispute_insurance_claim(
 }
 
 /// Mark an approved claim as paid.
+///
+/// Only the status changes. The insurer settles the payment off-chain; this
+/// contract holds no insurance funds to transfer.
 pub fn pay_insurance_claim(env: Env, claim_id: BytesN<32>, insurer: Address) -> Result<(), Error> {
-    insurer.require_auth();
-
     let store = env.storage().persistent();
     let claim_key = DataKey::Claim(claim_id.clone());
 

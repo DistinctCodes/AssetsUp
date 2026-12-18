@@ -1687,7 +1687,10 @@ impl AssetUpContract {
         Self::require_not_paused(&env)?;
 
         policy.insurer.require_auth();
-        // holder.require_auth() is called inside create_policy (issue #1972).
+        // The holder must consent too (issue #1972).
+        if policy.holder != policy.insurer {
+            policy.holder.require_auth();
+        }
 
         // Verify the holder actually owns the asset.
         let asset = env
@@ -1794,6 +1797,7 @@ impl AssetUpContract {
         claim: insurance::InsuranceClaim,
     ) -> Result<(), Error> {
         Self::require_not_paused(&env)?;
+        claim.claimant.require_auth();
         insurance::file_insurance_claim(env, claim)
     }
 

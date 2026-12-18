@@ -4,7 +4,7 @@ use crate::types::{
     TokenizedAsset,
 };
 use crate::voting;
-use soroban_sdk::{Address, Env, Persistent, Vec};
+use soroban_sdk::{Address, Env, Vec};
 
 /// Minimum delay between tokenizing an asset and proposing its detokenization.
 ///
