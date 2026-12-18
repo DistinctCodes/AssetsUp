@@ -607,6 +607,7 @@ pub fn subsystem_paused(env: &Env, caller: &Address, subsystem: &crate::pause::S
         crate::pause::Subsystem::Escrow => 1,
         crate::pause::Subsystem::Staking => 2,
         crate::pause::Subsystem::Kyc => 3,
+        crate::pause::Subsystem::Oracle => 4,
     };
     SubsystemPaused {
         caller: caller.clone(),
@@ -620,6 +621,7 @@ pub fn subsystem_unpaused(env: &Env, caller: &Address, subsystem: &crate::pause:
         crate::pause::Subsystem::Escrow => 1,
         crate::pause::Subsystem::Staking => 2,
         crate::pause::Subsystem::Kyc => 3,
+        crate::pause::Subsystem::Oracle => 4,
     };
     SubsystemUnpaused {
         caller: caller.clone(),

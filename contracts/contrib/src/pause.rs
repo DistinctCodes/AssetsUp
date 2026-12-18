@@ -1,7 +1,7 @@
 //! Granular pause control (issue #1531).
 //!
 //! Global pause remains available for emergencies. Individual subsystems
-//! (Escrow, Staking, Kyc) can be paused independently so a problem in one
+//! (Escrow, Staking, Kyc, Oracle) can be paused independently so a problem in one
 //! flow does not freeze the others.
 
 #![allow(dead_code)]
@@ -17,6 +17,7 @@ pub enum Subsystem {
     Escrow = 1,
     Staking = 2,
     Kyc = 3,
+    Oracle = 4,
 }
 
 fn require_admin(env: &Env, caller: &Address) {
