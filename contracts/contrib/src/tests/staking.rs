@@ -1,5 +1,6 @@
 use soroban_sdk::{
     testutils::{Address as _, Ledger},
+    token::StellarAssetClient,
     Address, Env,
 };
 
@@ -88,7 +89,8 @@ fn test_pausing_staking_does_not_block_escrow() {
 
     let seller = Address::generate(&env);
     let buyer = Address::generate(&env);
-    let token = Address::generate(&env);
+    let token = env.register_stellar_asset_contract_v2(admin).address();
+    StellarAssetClient::new(&env, &token).mint(&buyer, &500i128);
     let id = client.create_escrow(&7u64, &seller, &buyer, &500i128, &token, &1_000_000u64);
     assert_eq!(
         client.get_escrow(&id).status,
