@@ -28,7 +28,8 @@ pub enum Error {
     AlreadyInitialized = 1,
     /// An entrypoint was called before the contract was initialized.
     NotInitialized = 2,
-    /// The caller authenticated but is not permitted to perform this action.
+    /// The caller authenticated but is not permitted to perform this action
+    /// (including claiming against a policy not bound to the caller/asset).
     Unauthorized = 3,
     /// An argument failed validation and no more specific code applies.
     InvalidInput = 4,
@@ -194,38 +195,83 @@ pub fn handle_error(env: &Env, error: Error) -> ! {
     panic_with_error!(env, error);
 }
 
-#[allow(dead_code)]
-pub fn dummy_function(_env: Env, asset_exists: bool) -> Result<(), Error> {
-    if asset_exists {
-        Err(Error::AssetAlreadyExists)
-    } else {
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::Env;
+    use std::collections::HashSet;
 
-    #[test]
-    fn test_dummy_function_asset_exists() {
-        let env = Env::default();
-        let result = dummy_function(env.clone(), true);
-        assert_eq!(result, Err(Error::AssetAlreadyExists));
-    }
+    const SHARED_CODES: [u32; 8] = [
+        Error::AlreadyInitialized as u32,
+        Error::NotInitialized as u32,
+        Error::Unauthorized as u32,
+        Error::InvalidInput as u32,
+        Error::NotFound as u32,
+        Error::ContractPaused as u32,
+        Error::MathOverflow as u32,
+        Error::MathUnderflow as u32,
+    ];
 
-    #[test]
-    fn test_dummy_function_asset_not_exists() {
-        let env = Env::default();
-        let result = dummy_function(env.clone(), false);
-        assert_eq!(result, Ok(()));
-    }
+    const CONTRACT_CODES: [u32; 56] = [
+        Error::AdminNotFound as u32,
+        Error::AssetAlreadyExists as u32,
+        Error::AssetNotFound as u32,
+        Error::BranchAlreadyExists as u32,
+        Error::BranchNotFound as u32,
+        Error::SubscriptionAlreadyExists as u32,
+        Error::InvalidPayment as u32,
+        Error::ContractNotInitialized as u32,
+        Error::BatchTooLarge as u32,
+        Error::AssetAlreadyTokenized as u32,
+        Error::AssetNotTokenized as u32,
+        Error::InvalidTokenSupply as u32,
+        Error::InvalidTokenDecimals as u32,
+        Error::InsufficientBalance as u32,
+        Error::InsufficientLockedTokens as u32,
+        Error::TokensAreLocked as u32,
+        Error::TransferRestrictionFailed as u32,
+        Error::NotWhitelisted as u32,
+        Error::AccreditedInvestorRequired as u32,
+        Error::GeographicRestriction as u32,
+        Error::HolderNotFound as u32,
+        Error::DuplicateTokenSymbol as u32,
+        Error::LockDurationTooLong as u32,
+        Error::AssetRetired as u32,
+        Error::AssetIsTokenized as u32,
+        Error::InsufficientVotingPower as u32,
+        Error::AlreadyVoted as u32,
+        Error::ProposalNotFound as u32,
+        Error::InvalidProposal as u32,
+        Error::VotingPeriodEnded as u32,
+        Error::NoDividendsToClaim as u32,
+        Error::InvalidDividendAmount as u32,
+        Error::DetokenizationNotApproved as u32,
+        Error::DetokenizationAlreadyProposed as u32,
+        Error::InvalidValuation as u32,
+        Error::DetokenizationCooldownActive as u32,
+        Error::InvalidAssetName as u32,
+        Error::InvalidPurchaseValue as u32,
+        Error::InvalidMetadataUri as u32,
+        Error::InvalidOwnerAddress as u32,
+        Error::LeaseNotFound as u32,
+        Error::LeaseAlreadyExists as u32,
+        Error::AssetAlreadyLeased as u32,
+        Error::InvalidLeaseStatus as u32,
+        Error::LeaseAlreadyStarted as u32,
+        Error::LeaseNotExpired as u32,
+        Error::InvalidTimestamps as u32,
+        Error::ExpiryReminderNotDue as u32,
+        Error::PolicyNotFound as u32,
+        Error::ClaimNotFound as u32,
+        Error::InvalidPolicyStatus as u32,
+        Error::InvalidClaimStatus as u32,
+        Error::InvalidPolicyTerms as u32,
+        Error::InvalidClaimAmount as u32,
+        Error::PolicyAlreadyExists as u32,
+        Error::ClaimAlreadyExists as u32,
+    ];
 
     #[test]
     fn shared_errors_occupy_the_shared_range() {
-        // 1-99 must mean the same thing in every contract; these codes are
-        // mirrored by multisig-wallet and multisig-transfer.
         assert_eq!(Error::AlreadyInitialized as u32, 1);
         assert_eq!(Error::NotInitialized as u32, 2);
         assert_eq!(Error::Unauthorized as u32, 3);
@@ -238,72 +284,19 @@ mod tests {
 
     #[test]
     fn contract_specific_errors_stay_inside_the_assetsup_block() {
-        // Every non-shared variant must fall in 100-199 so a bare code
-        // identifies assetsup as its origin.
-        let codes = [
-            Error::AdminNotFound as u32,
-            Error::AssetAlreadyExists as u32,
-            Error::AssetNotFound as u32,
-            Error::BranchAlreadyExists as u32,
-            Error::BranchNotFound as u32,
-            Error::SubscriptionAlreadyExists as u32,
-            Error::InvalidPayment as u32,
-            Error::ContractNotInitialized as u32,
-            Error::BatchTooLarge as u32,
-            Error::AssetAlreadyTokenized as u32,
-            Error::AssetNotTokenized as u32,
-            Error::InvalidTokenSupply as u32,
-            Error::InvalidTokenDecimals as u32,
-            Error::InsufficientBalance as u32,
-            Error::InsufficientLockedTokens as u32,
-            Error::TokensAreLocked as u32,
-            Error::TransferRestrictionFailed as u32,
-            Error::NotWhitelisted as u32,
-            Error::AccreditedInvestorRequired as u32,
-            Error::GeographicRestriction as u32,
-            Error::HolderNotFound as u32,
-            Error::DuplicateTokenSymbol as u32,
-            Error::LockDurationTooLong as u32,
-            Error::AssetRetired as u32,
-            Error::AssetIsTokenized as u32,
-            Error::InsufficientVotingPower as u32,
-            Error::AlreadyVoted as u32,
-            Error::ProposalNotFound as u32,
-            Error::InvalidProposal as u32,
-            Error::VotingPeriodEnded as u32,
-            Error::NoDividendsToClaim as u32,
-            Error::InvalidDividendAmount as u32,
-            Error::DetokenizationNotApproved as u32,
-            Error::DetokenizationAlreadyProposed as u32,
-            Error::InvalidValuation as u32,
-            Error::DetokenizationCooldownActive as u32,
-            Error::InvalidAssetName as u32,
-            Error::InvalidPurchaseValue as u32,
-            Error::InvalidMetadataUri as u32,
-            Error::InvalidOwnerAddress as u32,
-            Error::LeaseNotFound as u32,
-            Error::LeaseAlreadyExists as u32,
-            Error::AssetAlreadyLeased as u32,
-            Error::InvalidLeaseStatus as u32,
-            Error::LeaseAlreadyStarted as u32,
-            Error::LeaseNotExpired as u32,
-            Error::InvalidTimestamps as u32,
-            Error::PolicyNotFound as u32,
-            Error::ClaimNotFound as u32,
-            Error::InvalidPolicyStatus as u32,
-            Error::InvalidClaimStatus as u32,
-            Error::InvalidPolicyTerms as u32,
-            Error::InvalidClaimAmount as u32,
-            Error::PolicyAlreadyExists as u32,
-            Error::ClaimAlreadyExists as u32,
-            Error::ExpiryReminderNotDue as u32,
-        ];
-
-        for code in codes {
+        for code in CONTRACT_CODES {
             assert!(
                 (100..200).contains(&code),
-                "assetsup error code is outside its allocated 100-199 block"
+                "assetsup error code {code} is outside 100..200"
             );
+        }
+    }
+
+    #[test]
+    fn all_error_codes_are_unique_and_disjoint() {
+        let mut seen = HashSet::new();
+        for code in SHARED_CODES.into_iter().chain(CONTRACT_CODES) {
+            assert!(seen.insert(code), "duplicate Error discriminant: {code}");
         }
     }
 }
