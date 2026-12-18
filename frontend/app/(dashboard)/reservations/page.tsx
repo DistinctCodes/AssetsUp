@@ -27,14 +27,17 @@ export default function ReservationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [showBooking, setShowBooking] = useState(false);
   const userId = useAuthStore((s) => s.user?.id);
+  const role = useAuthStore((s) => s.user?.role);
+  const canManage = role === "ADMIN" || role === "MANAGER";
+  const effectiveTab: Tab = canManage ? tab : "my";
 
   const loadReservations = () => {
     // "My reservations" is GET /reservations?userId=<me>, so wait for the user.
-    if (tab === "my" && !userId) return;
+    if (effectiveTab === "my" && !userId) return;
     setLoading(true);
     setError(null);
     const request =
-      tab === "my" && userId
+      effectiveTab === "my" && userId
         ? reservationsApiClient.listMine(userId)
         : reservationsApiClient.listAll();
     request
@@ -52,14 +55,14 @@ export default function ReservationsPage() {
   useEffect(() => {
     loadReservations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, userId]);
+  }, [effectiveTab, userId]);
 
   const reload = () => {
     loadReservations();
   };
 
   const pendingConfirmations = reservations.filter((r) => r.status === "PENDING");
-  const currentList = tab === "my" ? reservations : pendingConfirmations;
+  const currentList = effectiveTab === "my" ? reservations : pendingConfirmations;
 
   const handleConfirm = async (id: string) => {
     try {
@@ -95,14 +98,16 @@ export default function ReservationsPage() {
         <button onClick={() => setTab("my")} className={`px-4 py-2 rounded-md text-sm font-medium ${
           tab === "my" ? "bg-white shadow text-gray-900" : "text-gray-500"
         }`}>My Reservations</button>
-        <button onClick={() => setTab("pending")} className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-1.5 ${
-          tab === "pending" ? "bg-white shadow text-gray-900" : "text-gray-500"
-        }`}>
-          Pending Confirmation
-          {pendingConfirmations.length > 0 && (
-            <span className="bg-yellow-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">{pendingConfirmations.length}</span>
-          )}
-        </button>
+        {canManage && (
+          <button onClick={() => setTab("pending")} className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-1.5 ${
+            tab === "pending" ? "bg-white shadow text-gray-900" : "text-gray-500"
+          }`}>
+            Pending Confirmation
+            {pendingConfirmations.length > 0 && (
+              <span className="bg-yellow-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">{pendingConfirmations.length}</span>
+            )}
+          </button>
+        )}
       </div>
 
       <div className="space-y-3">
@@ -139,13 +144,13 @@ export default function ReservationsPage() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  {tab === "pending" && r.status === "PENDING" && (
+                  {effectiveTab === "pending" && canManage && r.status === "PENDING" && (
                     <>
                       <Button size="sm" onClick={() => handleConfirm(r.id)}><Check className="w-3 h-3 mr-1" /> Confirm</Button>
                       <Button variant="outline" size="sm" onClick={() => handleCancel(r.id)}><X className="w-3 h-3 mr-1" /> Reject</Button>
                     </>
                   )}
-                  {tab === "my" && r.status === "PENDING" && (
+                  {effectiveTab === "my" && r.status === "PENDING" && (
                     <Button variant="outline" size="sm" onClick={() => handleCancel(r.id)}>Cancel</Button>
                   )}
                 </div>
