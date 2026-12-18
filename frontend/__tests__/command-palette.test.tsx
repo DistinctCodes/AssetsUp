@@ -64,7 +64,7 @@ describe('CommandPalette', () => {
     apiGet.mockResolvedValue({
       data: {
         data: [
-          { id: 'a1', name: 'MacBook Pro', assetId: 'AST-001' },
+          { id: 'a1', name: 'MacBook Pro', assetTag: 'AST-001' },
         ],
       },
     });

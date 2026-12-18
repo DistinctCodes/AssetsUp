@@ -257,7 +257,7 @@ export default function AssetsPage() {
                     className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition-colors"
                   >
                     <td className="px-4 py-3 font-mono text-xs text-gray-500">
-                      {asset.assetId}
+                      {asset.assetTag}
                     </td>
                     <td className="px-4 py-3 font-medium text-gray-900">
                       <div className="flex items-center gap-2">

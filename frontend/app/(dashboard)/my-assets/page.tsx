@@ -61,7 +61,7 @@ export default function MyAssetsPage() {
                 )}
                 <div className="flex-1">
                   <p className="font-medium text-gray-900">{asset.name}</p>
-                  <p className="text-xs text-gray-500">{asset.assetId}</p>
+                  <p className="text-xs text-gray-500">{asset.assetTag}</p>
                 </div>
                 <StatusBadge status={asset.status} />
                 <ConditionBadge condition={asset.condition} />

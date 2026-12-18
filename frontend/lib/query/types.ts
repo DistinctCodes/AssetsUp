@@ -78,7 +78,7 @@ export interface ReportsSummary {
 
 export interface Asset {
   id: string;
-  assetId: string;
+  assetTag: string;
   name: string;
   description: string | null;
   category: { id: string; name: string };

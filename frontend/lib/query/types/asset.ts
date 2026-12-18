@@ -71,7 +71,7 @@ export interface AssetUser {
 
 export interface Asset {
   id: string;
-  assetId: string;
+  assetTag: string;
   name: string;
   description: string | null;
   category: AssetCategory;
