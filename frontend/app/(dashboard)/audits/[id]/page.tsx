@@ -12,6 +12,7 @@ import {
   useCompleteAuditSession,
 } from "@/lib/query/hooks/useAudits";
 import { useAssets } from "@/lib/query/hooks/useAssets";
+import { MAX_PAGE_SIZE } from "@/lib/api/paginated";
 import { useLocations } from "@/lib/query/hooks/useLocations";
 import { AuditItem, AuditItemResult } from "@/lib/api/audits";
 
@@ -34,7 +35,11 @@ export default function AuditSessionPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { data: session, isLoading } = useAuditSession(params.id);
-  const { data: assetsPage } = useAssets({ limit: 500 });
+  const {
+    data: assetsPage,
+    isError: assetsError,
+    refetch: refetchAssets,
+  } = useAssets({ limit: MAX_PAGE_SIZE });
   const { data: locations = [] } = useLocations();
   const recordItem = useRecordAuditItem(params.id);
   const completeSession = useCompleteAuditSession(params.id);
@@ -103,6 +108,13 @@ export default function AuditSessionPage() {
           </span>
         </div>
       </div>
+
+      {assetsError && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          <span>Failed to load assets. Asset names may be missing.</span>
+          <Button size="sm" variant="outline" onClick={() => refetchAssets()}>Retry</Button>
+        </div>
+      )}
 
       <div className="flex items-center gap-2 mb-6">
         <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden max-w-md">

@@ -39,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMaintenanceRecords, useCreateMaintenanceRecord, useUpdateMaintenanceStatus } from "@/lib/query/hooks/useMaintenance";
 import { useAssets, useDepartmentsList } from "@/lib/query/hooks/useAssets";
+import { MAX_PAGE_SIZE } from "@/lib/api/paginated";
 import {
   MaintenanceRecord,
   MaintenanceStatus,
@@ -73,7 +74,11 @@ export default function MaintenancePage() {
     from: from || undefined,
     to: to || undefined,
   });
-  const { data: assetsPage } = useAssets({ limit: 500 });
+  const {
+    data: assetsPage,
+    isError: assetsError,
+    refetch: refetchAssets,
+  } = useAssets({ limit: MAX_PAGE_SIZE });
   const { data: departments = [] } = useDepartmentsList();
   const assetMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -146,6 +151,13 @@ export default function MaintenancePage() {
           <Input id="mnt-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="!py-2" />
         </div>
       </div>
+
+      {assetsError && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          <span>Failed to load assets. Asset names may be missing.</span>
+          <Button size="sm" variant="outline" onClick={() => refetchAssets()}>Retry</Button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="text-sm text-gray-400 text-center py-16">Loading maintenance records...</div>
@@ -398,7 +410,11 @@ function CalendarView({
 }
 
 function NewMaintenanceModal({ onClose }: { onClose: () => void }) {
-  const { data: assetsPage } = useAssets({ limit: 500 });
+  const {
+    data: assetsPage,
+    isError: assetsError,
+    refetch: refetchAssets,
+  } = useAssets({ limit: MAX_PAGE_SIZE });
   const assets = assetsPage?.data ?? [];
   const createRecord = useCreateMaintenanceRecord();
 
@@ -459,6 +475,12 @@ function NewMaintenanceModal({ onClose }: { onClose: () => void }) {
                 <option key={a.id} value={a.id}>{a.name}</option>
               ))}
             </select>
+            {assetsError && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <span>Failed to load assets.</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => refetchAssets()}>Retry</Button>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-1">
