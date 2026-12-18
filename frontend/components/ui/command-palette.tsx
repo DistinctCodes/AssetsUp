@@ -95,7 +95,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       id: `asset-${asset.id}`,
       label: asset.name,
       href: `/assets/${asset.id}`,
-      subtitle: asset.assetId,
+      subtitle: asset.assetTag,
       icon: <Package size={16} />,
       type: 'asset' as const,
     })),
