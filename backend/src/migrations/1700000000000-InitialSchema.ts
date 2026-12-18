@@ -4,14 +4,19 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Baseline schema that creates every table from scratch so that
  * `migration:run` succeeds on an empty database (#1908).
  *
- * This migration is a no-op when any of the tables it would create already
- * exist (e.g. a database that was created with `synchronize: true` before
- * migrations were introduced).
+ * It does nothing when the "users" table already exists, i.e. on a database that
+ * was created with `synchronize: true` before migrations were introduced.
+ *
+ * Columns that back a relation are uuid, as TypeORM derives them, so joins work.
+ * Indexes created by later migrations (asset publicTag, depreciation period) are
+ * left to those migrations.
  */
 export class InitialSchema1700000000000 implements MigrationInterface {
   name = 'InitialSchema1700000000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    if (await queryRunner.hasTable('users')) return;
+
     // Enable uuid-ossp early so subsequent migrations can use uuid_generate_v4()
     await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
 
@@ -139,10 +144,10 @@ export class InitialSchema1700000000000 implements MigrationInterface {
         "publicTag"          character varying,
         "name"               character varying NOT NULL,
         "description"        character varying,
-        "categoryId"         character varying,
-        "departmentId"       character varying,
-        "locationId"         character varying,
-        "assignedToUserId"   character varying,
+        "categoryId"         uuid,
+        "departmentId"       uuid,
+        "locationId"         uuid,
+        "assignedToUserId"   uuid,
         "branchId"           character varying,
         "status"             character varying NOT NULL DEFAULT 'AVAILABLE',
         "condition"          character varying NOT NULL DEFAULT 'GOOD',
@@ -164,16 +169,16 @@ export class InitialSchema1700000000000 implements MigrationInterface {
         "createdAt"          TIMESTAMP NOT NULL DEFAULT now(),
         "updatedAt"          TIMESTAMP NOT NULL DEFAULT now(),
         "deletedAt"          TIMESTAMP,
-        CONSTRAINT "PK_assets" PRIMARY KEY ("id")
+        CONSTRAINT "PK_assets" PRIMARY KEY ("id"),
+        CONSTRAINT "FK_assets_categoryId" FOREIGN KEY ("categoryId") REFERENCES "categories" ("id"),
+        CONSTRAINT "FK_assets_departmentId" FOREIGN KEY ("departmentId") REFERENCES "departments" ("id"),
+        CONSTRAINT "FK_assets_locationId" FOREIGN KEY ("locationId") REFERENCES "locations" ("id"),
+        CONSTRAINT "FK_assets_assignedToUserId" FOREIGN KEY ("assignedToUserId") REFERENCES "users" ("id")
       )
     `);
     await queryRunner.query(
       `CREATE UNIQUE INDEX IF NOT EXISTS "IDX_assets_assetTag_live"
          ON "assets" ("assetTag") WHERE "deletedAt" IS NULL`,
-    );
-    await queryRunner.query(
-      `CREATE UNIQUE INDEX IF NOT EXISTS "IDX_assets_publicTag_live"
-         ON "assets" ("publicTag") WHERE "publicTag" IS NOT NULL AND "deletedAt" IS NULL`,
     );
 
     // ── asset_history_events ─────────────────────────────────────────────────
@@ -185,9 +190,10 @@ export class InitialSchema1700000000000 implements MigrationInterface {
         "description"   text NOT NULL,
         "previousValue" jsonb,
         "newValue"      jsonb,
-        "performedById" character varying,
+        "performedById" uuid,
         "createdAt"     TIMESTAMP NOT NULL DEFAULT now(),
-        CONSTRAINT "PK_asset_history_events" PRIMARY KEY ("id")
+        CONSTRAINT "PK_asset_history_events" PRIMARY KEY ("id"),
+        CONSTRAINT "FK_asset_history_events_performedById" FOREIGN KEY ("performedById") REFERENCES "users" ("id")
       )
     `);
     await queryRunner.query(
@@ -353,10 +359,6 @@ export class InitialSchema1700000000000 implements MigrationInterface {
         CONSTRAINT "PK_depreciation_postings" PRIMARY KEY ("id")
       )
     `);
-    await queryRunner.query(
-      `CREATE UNIQUE INDEX IF NOT EXISTS "UQ_depreciation_postings_asset_period"
-         ON "depreciation_postings" ("assetId", "periodStart")`,
-    );
 
     // ── inventory_items ──────────────────────────────────────────────────────
     await queryRunner.query(`
@@ -475,15 +477,17 @@ export class InitialSchema1700000000000 implements MigrationInterface {
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS "reservations" (
         "id"                 uuid NOT NULL DEFAULT uuid_generate_v4(),
-        "assetId"            character varying NOT NULL,
-        "reservedByUserId"   character varying NOT NULL,
+        "assetId"            uuid NOT NULL,
+        "reservedByUserId"   uuid NOT NULL,
         "startsAt"           TIMESTAMP NOT NULL,
         "endsAt"             TIMESTAMP NOT NULL,
         "purpose"            character varying,
         "cancellationReason" character varying,
         "status"             character varying NOT NULL DEFAULT 'PENDING',
         "createdAt"          TIMESTAMP NOT NULL DEFAULT now(),
-        CONSTRAINT "PK_reservations" PRIMARY KEY ("id")
+        CONSTRAINT "PK_reservations" PRIMARY KEY ("id"),
+        CONSTRAINT "FK_reservations_assetId" FOREIGN KEY ("assetId") REFERENCES "assets" ("id"),
+        CONSTRAINT "FK_reservations_reservedByUserId" FOREIGN KEY ("reservedByUserId") REFERENCES "users" ("id")
       )
     `);
 
@@ -524,32 +528,11 @@ export class InitialSchema1700000000000 implements MigrationInterface {
     `);
   }
 
-  public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`DROP TABLE IF EXISTS "webhook_subscriptions"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "api_keys"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "reservations"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "purchase_order_line_items"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "purchase_orders"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "license_seat_assignments"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "software_licenses"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "inventory_movements"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "inventory_items"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "depreciation_postings"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "audit_items"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "audit_sessions"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "audit_logs"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "notifications"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "asset_transfers"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "maintenance_records"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "asset_documents"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "asset_notes"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "asset_history_events"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "assets"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "vendors"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "categories"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "locations"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "departments"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "branches"`);
-    await queryRunner.query(`DROP TABLE IF EXISTS "users"`);
+  public async down(): Promise<void> {
+    // On a pre-existing database up() created nothing, yet this would be the
+    // latest executed migration, so dropping tables here would destroy live data.
+    throw new Error(
+      'InitialSchema cannot be reverted; drop the database manually instead.',
+    );
   }
 }
