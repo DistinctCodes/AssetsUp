@@ -55,6 +55,16 @@ export function useRejectTransfer() {
   });
 }
 
+export function useCompleteTransfer() {
+  const queryClient = useQueryClient();
+  return useMutation<AssetTransfer, ApiError, string>({
+    mutationFn: (id) => transferApiClient.completeTransfer(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.transfers.all });
+    },
+  });
+}
+
 export function useCancelTransfer() {
   const queryClient = useQueryClient();
   return useMutation<AssetTransfer, ApiError, string>({
