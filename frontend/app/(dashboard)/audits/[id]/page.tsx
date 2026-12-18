@@ -12,6 +12,7 @@ import {
   useCompleteAuditSession,
 } from "@/lib/query/hooks/useAudits";
 import { useAssets } from "@/lib/query/hooks/useAssets";
+import { MAX_PAGE_SIZE } from "@/lib/api/paginated";
 import { useLocations } from "@/lib/query/hooks/useLocations";
 import { AuditItem, AuditItemResult } from "@/lib/api/audits";
 
@@ -38,7 +39,7 @@ export default function AuditSessionPage() {
     data: assetsPage,
     isError: assetsError,
     refetch: refetchAssets,
-  } = useAssets({ limit: 500 });
+  } = useAssets({ limit: MAX_PAGE_SIZE });
   const { data: locations = [] } = useLocations();
   const recordItem = useRecordAuditItem(params.id);
   const completeSession = useCompleteAuditSession(params.id);

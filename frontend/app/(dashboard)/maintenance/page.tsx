@@ -39,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMaintenanceRecords, useCreateMaintenanceRecord, useUpdateMaintenanceStatus } from "@/lib/query/hooks/useMaintenance";
 import { useAssets, useDepartmentsList } from "@/lib/query/hooks/useAssets";
+import { MAX_PAGE_SIZE } from "@/lib/api/paginated";
 import {
   MaintenanceRecord,
   MaintenanceStatus,
@@ -77,7 +78,7 @@ export default function MaintenancePage() {
     data: assetsPage,
     isError: assetsError,
     refetch: refetchAssets,
-  } = useAssets({ limit: 500 });
+  } = useAssets({ limit: MAX_PAGE_SIZE });
   const { data: departments = [] } = useDepartmentsList();
   const assetMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -413,7 +414,7 @@ function NewMaintenanceModal({ onClose }: { onClose: () => void }) {
     data: assetsPage,
     isError: assetsError,
     refetch: refetchAssets,
-  } = useAssets({ limit: 500 });
+  } = useAssets({ limit: MAX_PAGE_SIZE });
   const assets = assetsPage?.data ?? [];
   const createRecord = useCreateMaintenanceRecord();
 
