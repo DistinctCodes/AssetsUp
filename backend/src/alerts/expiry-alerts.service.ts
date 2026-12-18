@@ -1,7 +1,14 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, LessThanOrEqual, MoreThanOrEqual, Not, Repository } from 'typeorm';
+import {
+  In,
+  IsNull,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Not,
+  Repository,
+} from 'typeorm';
 import { Asset } from '../assets/entities/asset.entity';
 import { License } from '../licenses/entities/license.entity';
 import {
@@ -164,16 +171,32 @@ export class ExpiryAlertsService {
       }));
   }
 
-  private async checkInsuranceExpiries(_now: Date): Promise<ExpirableItem[]> {
-    // Asset entity currently has no insuranceExpiry column.
-    return [];
+  private async checkInsuranceExpiries(now: Date): Promise<ExpirableItem[]> {
+    if (!this.assetRepo) return [];
+    const assets = await this.assetRepo.find({
+      where: {
+        insuranceExpiry: LessThanOrEqual(this.cutoffDate(now)),
+        deletedAt: IsNull(),
+      },
+    });
+    return assets
+      .filter((a) => Boolean(a.insuranceExpiry))
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        expiryDate: a.insuranceExpiry,
+        kind: 'INSURANCE' as const,
+        ownerUserId: a.assignedToUserId ?? null,
+      }));
   }
 
   private async checkMaintenanceDue(now: Date): Promise<ExpirableItem[]> {
     if (!this.maintenanceRepo) return [];
     const records = await this.maintenanceRepo.find({
       where: {
-        status: Not(In([MaintenanceStatus.COMPLETED, MaintenanceStatus.CANCELLED])),
+        status: Not(
+          In([MaintenanceStatus.COMPLETED, MaintenanceStatus.CANCELLED]),
+        ),
         scheduledDate: LessThanOrEqual(this.cutoffDate(now)),
       },
     });

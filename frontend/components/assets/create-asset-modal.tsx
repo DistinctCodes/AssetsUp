@@ -25,6 +25,7 @@ const schema = z.object({
   condition: z.nativeEnum(AssetCondition).optional(),
   status: z.nativeEnum(AssetStatus).optional(),
   purchasePrice: z.string().optional(),
+  insuranceExpiry: z.string().optional(),
   notes: z.string().optional(),
 });
 
@@ -71,6 +72,7 @@ export function CreateAssetModal({ onClose, onSuccess }: Props) {
         purchasePrice: values.purchasePrice
           ? Number(values.purchasePrice)
           : undefined,
+        insuranceExpiry: values.insuranceExpiry || undefined,
         notes: values.notes || undefined,
       });
       onSuccess?.();
@@ -231,6 +233,13 @@ export function CreateAssetModal({ onClose, onSuccess }: Props) {
               {...register("purchasePrice")}
             />
           </div>
+
+          <Input
+            id="insuranceExpiry"
+            label="Insurance expiry"
+            type="date"
+            {...register("insuranceExpiry")}
+          />
 
           <div className="flex flex-col gap-1">
             <label

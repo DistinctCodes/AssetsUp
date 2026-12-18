@@ -80,6 +80,7 @@ export interface Asset {
   purchasePrice: number | null;
   currentValue: number | null;
   warrantyExpiration: string | null;
+  insuranceExpiry: string | null;
   status: AssetStatus;
   condition: AssetCondition;
   department: Department;

@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -43,16 +42,16 @@ describe('StorageService path safety', () => {
         filename: 'a.txt',
         mimeType: 'text/plain',
       }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toThrow('Invalid storage key');
   });
 
   it('refuses to read or delete keys outside the root', async () => {
     const svc = new StorageService();
     expect(() => svc.getStream('../../etc/passwd')).toThrow(
-      BadRequestException,
+      'Invalid storage key',
     );
-    await expect(svc.delete('../secret')).rejects.toBeInstanceOf(
-      BadRequestException,
+    await expect(svc.delete('../secret')).rejects.toThrow(
+      'Invalid storage key',
     );
   });
 });

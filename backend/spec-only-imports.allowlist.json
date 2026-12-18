@@ -1,0 +1,10 @@
+{
+  "src/import/ibinola-csv-import-row-validation.helper.ts": "#1922",
+  "src/reports/kike-report-cache-export.helper.ts": "#1922",
+  "src/reservations/femaleotaku-reservation-dto-validation.helper.ts": "#1922",
+  "src/search/rate-limiter.ts": "#1922",
+  "src/sii/app.controller.ts": "#1922",
+  "src/stellar/retry-policy.ts": "#1922",
+  "src/transfers/transfer-approval.ts": "#1922",
+  "src/webhooks/webhook-signature.ts": "#1922"
+}
