@@ -6,6 +6,7 @@ import { BulkAssignModal } from './bulk-assign-modal';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuthStore } from '@/store/auth.store';
+import { AssetStatus } from '@/lib/query/types/asset';
 
 interface BulkActionBarProps {
   selectedIds: string[];
@@ -57,10 +58,11 @@ export function BulkActionBar({ selectedIds, onClearSelection, onShowToast }: Bu
               <Button size="sm" variant="secondary">Update Status</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              <DropdownMenuItem onClick={() => handleStatusChange('AVAILABLE')}>AVAILABLE</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleStatusChange('ASSIGNED')}>ASSIGNED</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleStatusChange('IN_MAINTENANCE')}>IN_MAINTENANCE</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleStatusChange('RETIRED')}>RETIRED</DropdownMenuItem>
+              {Object.values(AssetStatus).map((status) => (
+                <DropdownMenuItem key={status} onClick={() => handleStatusChange(status)}>
+                  {status}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
 
