@@ -11,6 +11,8 @@ export interface PageParams {
   page?: number;
   limit?: number;
   search?: string;
+  /** Role filter for list endpoints that support it (e.g. GET /users). */
+  role?: string;
 }
 
 /** The backend caps `limit` at 100; "option lists" for selects ask for that many. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Search, Shield, UserCircle, Plus, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { clsx } from 'clsx';
@@ -28,19 +28,18 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState<UserRole | ''>('');
 
   const [page, setPage] = useState(1);
-  // The backend paginates and searches; only the role filter still works on the loaded page.
-  const { data, isLoading } = useUsersList({ page, limit: 20, search: search || undefined });
+  const { data, isLoading } = useUsersList({
+    page,
+    limit: 20,
+    search: search || undefined,
+    role: roleFilter || undefined,
+  });
   const users = data?.items ?? [];
   const updateRole = useUpdateUserRole();
   const toggleActive = useToggleUserActive();
   const inviteUser = useInviteUser();
   const [showInvite, setShowInvite] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<AppUser | null>(null);
-
-  const filtered = useMemo(
-    () => users.filter((u) => !roleFilter || u.role === roleFilter),
-    [users, roleFilter],
-  );
 
   const handleRoleChange = (user: AppUser, newRole: UserRole) => {
     if (newRole === user.role) return;
@@ -85,7 +84,10 @@ export default function UsersPage() {
 
         <select
           value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value as UserRole | '')}
+          onChange={(e) => {
+            setRoleFilter(e.target.value as UserRole | '');
+            setPage(1);
+          }}
           className="text-sm border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-gray-900 text-gray-700"
         >
           <option value="">All Roles</option>
@@ -113,7 +115,7 @@ export default function UsersPage() {
               <tr>
                 <td colSpan={4} className="text-center py-12 text-gray-400">Loading users...</td>
               </tr>
-            ) : filtered.length === 0 ? (
+            ) : users.length === 0 ? (
               <tr>
                 <td colSpan={4} className="py-16 text-center">
                   <UserCircle size={32} className="text-gray-200 mx-auto mb-3" />
@@ -123,7 +125,7 @@ export default function UsersPage() {
                 </td>
               </tr>
             ) : (
-              filtered.map((user) => {
+              users.map((user) => {
                 const isCurrentUser = user.id === currentUser?.id;
                 const initials = `${user.firstName[0]}${user.lastName[0]}`.toUpperCase();
 
