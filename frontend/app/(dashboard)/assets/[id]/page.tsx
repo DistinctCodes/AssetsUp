@@ -369,7 +369,7 @@ export default function AssetDetailPage() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="font-mono text-xs text-gray-400 flex items-center gap-1">
-                <Hash size={12} /> {asset.assetId}
+                <Hash size={12} /> {asset.assetTag}
               </span>
             </div>
             <h1 className="text-xl font-bold text-gray-900">{asset.name}</h1>
@@ -439,7 +439,7 @@ export default function AssetDetailPage() {
           <div className="bg-white rounded-xl border border-gray-200 p-5">
             <h2 className="text-sm font-semibold text-gray-900 mb-4">Asset Details</h2>
             <dl className="space-y-3">
-              <DetailRow label="Asset ID" value={asset.assetId} />
+              <DetailRow label="Asset ID" value={asset.assetTag} />
               <DetailRow label="Category" value={asset.category?.name} />
               <DetailRow label="Department" value={asset.department?.name} />
               <DetailRow
