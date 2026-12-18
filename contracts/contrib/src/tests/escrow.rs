@@ -2,6 +2,7 @@
 
 use crate::escrow::EscrowStatus;
 use crate::{ContribContract, ContribContractClient};
+use soroban_sdk::token::{Client as TokenClient, StellarAssetClient};
 use soroban_sdk::{testutils::Address as _, Address, Env};
 
 fn setup_test(env: &Env) -> (ContribContractClient<'_>, Address) {
@@ -16,7 +17,8 @@ fn setup_test(env: &Env) -> (ContribContractClient<'_>, Address) {
 fn open_escrow(env: &Env, client: &ContribContractClient<'_>) -> (u64, Address, Address) {
     let seller = Address::generate(env);
     let buyer = Address::generate(env);
-    let token = Address::generate(env);
+    let token = env.register_stellar_asset_contract_v2(seller.clone()).address();
+    StellarAssetClient::new(env, &token).mint(&buyer, &5000i128);
 
     let escrow_id = client.create_escrow(&100, &seller, &buyer, &5000, &token, &1_000_000);
     (escrow_id, seller, buyer)
@@ -118,4 +120,40 @@ fn test_cannot_release_after_cancel() {
 
     client.cancel_escrow(&escrow_id, &seller);
     client.confirm_release(&escrow_id, &buyer);
+}
+
+#[test]
+fn test_escrow_holds_tokens_and_pays_seller_on_release() {
+    let env = Env::default();
+    let (client, _admin) = setup_test(&env);
+    let seller = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let token = env.register_stellar_asset_contract_v2(seller.clone()).address();
+    StellarAssetClient::new(&env, &token).mint(&buyer, &5000i128);
+    let token_client = TokenClient::new(&env, &token);
+
+    let escrow_id = client.create_escrow(&100, &seller, &buyer, &5000, &token, &1_000_000);
+    assert_eq!(token_client.balance(&buyer), 0);
+    assert_eq!(token_client.balance(&client.address), 5000);
+
+    client.confirm_release(&escrow_id, &buyer);
+    assert_eq!(token_client.balance(&client.address), 0);
+    assert_eq!(token_client.balance(&seller), 5000);
+}
+
+#[test]
+fn test_escrow_refunds_buyer_on_cancel() {
+    let env = Env::default();
+    let (client, _admin) = setup_test(&env);
+    let seller = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let token = env.register_stellar_asset_contract_v2(seller.clone()).address();
+    StellarAssetClient::new(&env, &token).mint(&buyer, &5000i128);
+    let token_client = TokenClient::new(&env, &token);
+
+    let escrow_id = client.create_escrow(&100, &seller, &buyer, &5000, &token, &1_000_000);
+    client.cancel_escrow(&escrow_id, &seller);
+
+    assert_eq!(token_client.balance(&client.address), 0);
+    assert_eq!(token_client.balance(&buyer), 5000);
 }

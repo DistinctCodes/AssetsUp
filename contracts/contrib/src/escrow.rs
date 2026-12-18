@@ -1,16 +1,15 @@
 //! Asset-sale escrow state machine.
 //!
-//! Like `insurance` and `lease`, this module tracks escrow *state* — it does
-//! not hold or move token balances. `amount` and `token_address` describe the
-//! terms of the deal for off-chain settlement or a future on-chain payment
-//! leg; this contract does not call into a token contract on the buyer's or
-//! seller's behalf. Wiring in real custody is a separate, larger change.
+//! The contract holds the buyer's `amount` of `token_address` while the escrow
+//! is `Active`. On release the tokens go to the seller; on cancel they go back
+//! to the buyer.
 //!
 //! An escrow moves from `Active` to exactly one of `Completed` (buyer
 //! confirms release) or `Cancelled` (buyer or seller backs out) — never both,
 //! since both actions require `Active` and leave the escrow in a terminal
 //! state.
 
+use soroban_sdk::token::Client as TokenClient;
 use soroban_sdk::{contracttype, Address, Env};
 
 #[contracttype]
@@ -62,6 +61,13 @@ pub fn create_escrow(
     let escrow_id: u64 = store.get(&DataKey::NextEscrowId).unwrap_or(0);
     store.set(&DataKey::NextEscrowId, &(escrow_id + 1));
 
+    // Pull the buyer's tokens into the contract.
+    TokenClient::new(&env, &token_address).transfer(
+        &buyer,
+        &env.current_contract_address(),
+        &amount,
+    );
+
     let escrow = Escrow {
         escrow_id,
         asset_id,
@@ -99,6 +105,13 @@ pub fn confirm_release(env: Env, escrow_id: u64, caller: Address) {
     escrow.status = EscrowStatus::Completed;
     store.set(&key, &escrow);
 
+    // Pay the seller from the contract's escrow balance.
+    TokenClient::new(&env, &escrow.token_address).transfer(
+        &env.current_contract_address(),
+        &escrow.seller,
+        &escrow.amount,
+    );
+
     // Issue #1533 – escrow release adjusts staking rewards for the seller when staked.
     crate::staking::on_escrow_released(&env, escrow.asset_id, &escrow.seller, escrow.amount);
 
@@ -124,6 +137,13 @@ pub fn cancel_escrow(env: Env, escrow_id: u64, caller: Address) {
 
     escrow.status = EscrowStatus::Cancelled;
     store.set(&key, &escrow);
+
+    // Refund the buyer from the contract's escrow balance.
+    TokenClient::new(&env, &escrow.token_address).transfer(
+        &env.current_contract_address(),
+        &escrow.buyer,
+        &escrow.amount,
+    );
 
     crate::events::escrow_cancelled(&env, escrow_id, &caller);
 }

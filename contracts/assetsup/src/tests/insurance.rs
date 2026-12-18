@@ -5,7 +5,9 @@ extern crate std;
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{Address, BytesN, Env};
 
-use crate::insurance::{self, InsurancePolicy, PolicyStatus, PolicyType};
+use crate::insurance::{
+    self, ClaimStatus, ClaimType, InsuranceClaim, InsurancePolicy, PolicyStatus, PolicyType,
+};
 use crate::AssetUpContract;
 
 fn create_test_policy(
@@ -466,14 +468,198 @@ fn test_expiry_reminder_due_only_inside_the_window() {
         env.ledger().with_mut(|li| {
             li.timestamp = end_date;
         });
-        let after = insurance::is_expiry_reminder_due(&env, &policy_id);
+        let after_expiry = insurance::is_expiry_reminder_due(&env, &policy_id);
 
-        (too_early, inside, after)
+        (too_early, inside, after_expiry)
     });
 
     assert!(!too_early);
     assert!(inside);
     assert!(!after_expiry);
+}
+
+#[test]
+fn test_claim_outside_coverage_window_is_rejected() {
+    let env = Env::default();
+    let contract_id = env.register(AssetUpContract, ());
+    env.mock_all_auths();
+    let holder = Address::generate(&env);
+    let insurer = Address::generate(&env);
+    let asset_id = BytesN::from_array(&env, &[1u8; 32]);
+    let policy_id = BytesN::from_array(&env, &[2u8; 32]);
+
+    let (before_ok, inside_ok, after_ok) = env.as_contract(&contract_id, || {
+        env.ledger().with_mut(|li| {
+            li.timestamp = 1000;
+        });
+        let mut policy =
+            create_test_policy(&env, policy_id.clone(), holder.clone(), insurer, asset_id.clone());
+        policy.start_date = 2000;
+        policy.end_date = 3000;
+        insurance::create_policy(env.clone(), policy).unwrap();
+
+        let claim = |claim_id: BytesN<32>, filed_at: u64| InsuranceClaim {
+            claim_id,
+            policy_id: policy_id.clone(),
+            asset_id: asset_id.clone(),
+            claimant: holder.clone(),
+            claim_type: ClaimType::Damage,
+            amount: 10_000,
+            status: ClaimStatus::Submitted,
+            filed_at,
+            approved_amount: 0,
+        };
+
+        env.ledger().with_mut(|li| {
+            li.timestamp = 1500;
+        });
+        let before = insurance::file_insurance_claim(
+            env.clone(),
+            claim(BytesN::from_array(&env, &[3u8; 32]), 1500),
+        )
+        .is_ok();
+
+        env.ledger().with_mut(|li| {
+            li.timestamp = 2500;
+        });
+        let inside = insurance::file_insurance_claim(
+            env.clone(),
+            claim(BytesN::from_array(&env, &[4u8; 32]), 2500),
+        )
+        .is_ok();
+
+        env.ledger().with_mut(|li| {
+            li.timestamp = 3500;
+        });
+        let after = insurance::file_insurance_claim(
+            env.clone(),
+            claim(BytesN::from_array(&env, &[5u8; 32]), 3500),
+        )
+        .is_ok();
+
+        (before, inside, after)
+    });
+
+    assert!(!before_ok);
+    assert!(inside_ok);
+    assert!(!after_ok);
+}
+
+#[test]
+fn test_approve_applies_deductible_and_aggregate_cap() {
+    let env = Env::default();
+    let contract_id = env.register(AssetUpContract, ());
+    env.mock_all_auths();
+    let holder = Address::generate(&env);
+    let insurer = Address::generate(&env);
+    let asset_id = BytesN::from_array(&env, &[1u8; 32]);
+    let policy_id = BytesN::from_array(&env, &[2u8; 32]);
+
+    let (first_amount, second_amount, third_err) = env.as_contract(&contract_id, || {
+        env.ledger().with_mut(|li| {
+            li.timestamp = 1000;
+        });
+        let policy =
+            create_test_policy(&env, policy_id.clone(), holder.clone(), insurer.clone(), asset_id.clone());
+        insurance::create_policy(env.clone(), policy).unwrap();
+
+        let claim = |claim_id: BytesN<32>| InsuranceClaim {
+            claim_id,
+            policy_id: policy_id.clone(),
+            asset_id: asset_id.clone(),
+            claimant: holder.clone(),
+            claim_type: ClaimType::Damage,
+            amount: 60_000,
+            status: ClaimStatus::Submitted,
+            filed_at: 1000,
+            approved_amount: 0,
+        };
+
+        let claim_a = BytesN::from_array(&env, &[3u8; 32]);
+        insurance::file_insurance_claim(env.clone(), claim(claim_a.clone())).unwrap();
+        insurance::mark_insurance_claim_under_review(env.clone(), claim_a.clone(), insurer.clone())
+            .unwrap();
+        insurance::approve_insurance_claim(env.clone(), claim_a.clone(), insurer.clone(), 60_000)
+            .unwrap();
+        let first = insurance::get_insurance_claim(env.clone(), claim_a)
+            .unwrap()
+            .approved_amount;
+
+        let claim_b = BytesN::from_array(&env, &[4u8; 32]);
+        insurance::file_insurance_claim(env.clone(), claim(claim_b.clone())).unwrap();
+        insurance::mark_insurance_claim_under_review(env.clone(), claim_b.clone(), insurer.clone())
+            .unwrap();
+        insurance::approve_insurance_claim(env.clone(), claim_b.clone(), insurer.clone(), 60_000)
+            .unwrap();
+        let second = insurance::get_insurance_claim(env.clone(), claim_b)
+            .unwrap()
+            .approved_amount;
+
+        let claim_c = BytesN::from_array(&env, &[5u8; 32]);
+        insurance::file_insurance_claim(env.clone(), claim(claim_c.clone())).unwrap();
+        insurance::mark_insurance_claim_under_review(env.clone(), claim_c.clone(), insurer.clone())
+            .unwrap();
+        let third = insurance::approve_insurance_claim(
+            env.clone(),
+            claim_c,
+            insurer,
+            60_000,
+        )
+        .is_err();
+
+        (first, second, third)
+    });
+
+    // 60_000 minus the 5_000 deductible.
+    assert_eq!(first_amount, 55_000);
+    // Only 45_000 of coverage remains, so the aggregate cap applies.
+    assert_eq!(second_amount, 45_000);
+    assert!(third_err);
+}
+
+#[test]
+fn test_pay_insurance_claim_marks_approved_claim_paid() {
+    let env = Env::default();
+    let contract_id = env.register(AssetUpContract, ());
+    env.mock_all_auths();
+    let holder = Address::generate(&env);
+    let insurer = Address::generate(&env);
+    let asset_id = BytesN::from_array(&env, &[1u8; 32]);
+    let policy_id = BytesN::from_array(&env, &[2u8; 32]);
+    let claim_id = BytesN::from_array(&env, &[3u8; 32]);
+
+    let status = env.as_contract(&contract_id, || {
+        env.ledger().with_mut(|li| {
+            li.timestamp = 1000;
+        });
+        let policy =
+            create_test_policy(&env, policy_id.clone(), holder.clone(), insurer.clone(), asset_id.clone());
+        insurance::create_policy(env.clone(), policy).unwrap();
+
+        let claim = InsuranceClaim {
+            claim_id: claim_id.clone(),
+            policy_id: policy_id.clone(),
+            asset_id: asset_id.clone(),
+            claimant: holder.clone(),
+            claim_type: ClaimType::Damage,
+            amount: 10_000,
+            status: ClaimStatus::Submitted,
+            filed_at: 1000,
+            approved_amount: 0,
+        };
+        insurance::file_insurance_claim(env.clone(), claim).unwrap();
+        insurance::mark_insurance_claim_under_review(env.clone(), claim_id.clone(), insurer.clone())
+            .unwrap();
+        insurance::approve_insurance_claim(env.clone(), claim_id.clone(), insurer.clone(), 10_000)
+            .unwrap();
+        insurance::pay_insurance_claim(env.clone(), claim_id.clone(), insurer).unwrap();
+
+        insurance::get_insurance_claim(env.clone(), claim_id)
+            .unwrap()
+            .status
+    });
+
+    assert_eq!(status, ClaimStatus::Paid);
 }
 
 #[test]

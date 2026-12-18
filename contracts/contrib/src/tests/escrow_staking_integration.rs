@@ -1,5 +1,6 @@
 //! Issue #1533 – cross-module integration: escrow release adjusts staking rewards.
 
+use soroban_sdk::token::StellarAssetClient;
 use soroban_sdk::{testutils::Address as _, Address, Env};
 
 use crate::{escrow::EscrowStatus, ContribContract, ContribContractClient};
@@ -16,11 +17,12 @@ fn setup(env: &Env) -> (ContribContractClient<'_>, Address) {
 #[test]
 fn test_escrow_release_adjusts_seller_staking_rewards() {
     let env = Env::default();
-    let (client, _admin) = setup(&env);
+    let (client, admin) = setup(&env);
 
     let seller = Address::generate(&env);
     let buyer = Address::generate(&env);
-    let token = Address::generate(&env);
+    let token = env.register_stellar_asset_contract_v2(admin).address();
+    StellarAssetClient::new(&env, &token).mint(&buyer, &10_000i128);
     let asset_id = 99u64;
 
     // Seller stakes on the asset that will be escrowed.
@@ -53,11 +55,12 @@ fn test_escrow_release_adjusts_seller_staking_rewards() {
 #[test]
 fn test_escrow_release_noop_when_seller_not_staked() {
     let env = Env::default();
-    let (client, _admin) = setup(&env);
+    let (client, admin) = setup(&env);
 
     let seller = Address::generate(&env);
     let buyer = Address::generate(&env);
-    let token = Address::generate(&env);
+    let token = env.register_stellar_asset_contract_v2(admin).address();
+    StellarAssetClient::new(&env, &token).mint(&buyer, &1_000i128);
     let asset_id = 11u64;
 
     let escrow_id = client.create_escrow(
