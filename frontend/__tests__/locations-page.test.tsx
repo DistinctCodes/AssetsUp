@@ -29,7 +29,7 @@ describe("LocationsPage", () => {
     expect(screen.getAllByText("HQ").length).toBeGreaterThan(0);
     expect(screen.queryByText("Floor 1")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand HQ" }));
     expect(screen.getByText("Floor 1")).toBeInTheDocument();
   });
 
