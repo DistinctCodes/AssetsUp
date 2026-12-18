@@ -51,10 +51,11 @@ services:
       DB_PORT: 5432
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgrespassword}
-      DB_NAME: ${DB_NAME:-assetsup_dev}
+      DB_DATABASE: ${DB_NAME:-assetsup_dev}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-key}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-do-not-use-in-production}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-only-refresh-secret-do-not-use-in-production}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       STORAGE_ROOT: /app/uploads
     ports:
