@@ -40,8 +40,15 @@ import {
   useCreateMaintenanceRecord,
   useUpdateMaintenanceStatus,
   useCreateNote,
+  useUpdateAssetStatus,
+  useTransferAsset,
+  useDepartments,
 } from "@/lib/query/hooks/useAsset";
-import type { MaintenanceType } from "@/lib/query/types/asset";
+import {
+  allowedAssetTransitions,
+  AssetStatus,
+  type MaintenanceType,
+} from "@/lib/query/types/asset";
 
 type Tab = "overview" | "history" | "maintenance" | "documents" | "notes";
 
@@ -251,6 +258,192 @@ function UploadDocumentModal({
   );
 }
 
+// ── TransferAssetModal ──────────────────────────────────────────────────────
+function TransferAssetModal({
+  assetId,
+  currentDepartmentId,
+  onClose,
+}: {
+  assetId: string;
+  currentDepartmentId?: string;
+  onClose: () => void;
+}) {
+  const { data: departments = [] } = useDepartments();
+  const [departmentId, setDepartmentId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+  const { mutate, isPending } = useTransferAsset(assetId);
+
+  const handleSubmit = () => {
+    if (!departmentId) {
+      setError("Destination department is required.");
+      return;
+    }
+    setError("");
+    mutate(
+      {
+        departmentId,
+        notes: notes.trim() || undefined,
+      },
+      {
+        // Passed here, not to the hook, so the hook still refreshes the asset.
+        onSuccess: onClose,
+        onError: (err) => setError(err?.message || "Failed to transfer asset."),
+      },
+    );
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+        <h3 className="text-base font-semibold text-gray-900 mb-4">
+          Transfer Asset
+        </h3>
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              Destination Department *
+            </label>
+            <select
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+              value={departmentId}
+              onChange={(e) => setDepartmentId(e.target.value)}
+            >
+              <option value="">Select department</option>
+              {departments
+                .filter((d) => d.id !== currentDepartmentId)
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              Notes
+            </label>
+            <textarea
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+          {error && (
+            <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="flex gap-3 mt-5">
+          <Button variant="outline" className="flex-1" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button className="flex-1" loading={isPending} onClick={handleSubmit}>
+            Transfer
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── UpdateStatusModal ───────────────────────────────────────────────────────
+function UpdateStatusModal({
+  assetId,
+  currentStatus,
+  onClose,
+}: {
+  assetId: string;
+  currentStatus: AssetStatus;
+  onClose: () => void;
+}) {
+  const transitions = allowedAssetTransitions(currentStatus);
+  const [status, setStatus] = useState<AssetStatus | "">(transitions[0] ?? "");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const { mutate, isPending } = useUpdateAssetStatus(assetId);
+
+  const handleSubmit = () => {
+    if (!status) {
+      setError("Select a new status.");
+      return;
+    }
+    setError("");
+    mutate(
+      { status, reason: reason.trim() || undefined },
+      {
+        onSuccess: onClose,
+        onError: (err) => setError(err?.message || "Failed to update status."),
+      },
+    );
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+        <h3 className="text-base font-semibold text-gray-900 mb-4">
+          Update Status
+        </h3>
+        {transitions.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            No status changes are available from the current status.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">
+                New Status *
+              </label>
+              <select
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                value={status}
+                onChange={(e) => setStatus(e.target.value as AssetStatus)}
+              >
+                {transitions.map((next) => (
+                  <option key={next} value={next}>
+                    {next.replace(/_/g, " ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">
+                Reason
+              </label>
+              <textarea
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                rows={2}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Optional reason for this status change"
+              />
+            </div>
+            {error && (
+              <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
+        <div className="flex gap-3 mt-5">
+          <Button variant="outline" className="flex-1" onClick={onClose}>
+            Cancel
+          </Button>
+          {transitions.length > 0 && (
+            <Button className="flex-1" loading={isPending} onClick={handleSubmit}>
+              Update Status
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Main Page ────────────────────────────────────────────────────────────────
 export default function AssetDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -265,6 +458,8 @@ export default function AssetDetailPage() {
   const [showScheduleMaintenance, setShowScheduleMaintenance] = useState(false);
   const [showUploadDoc, setShowUploadDoc] = useState(false);
   const [showEditAsset, setShowEditAsset] = useState(false);
+  const [showTransfer, setShowTransfer] = useState(false);
+  const [showStatusUpdate, setShowStatusUpdate] = useState(false);
 
   // Note form
   const [noteContent, setNoteContent] = useState("");
@@ -387,10 +582,10 @@ export default function AssetDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap print:hidden">
-            <Button size="sm" variant="outline">
+            <Button size="sm" variant="outline" onClick={() => setShowTransfer(true)}>
               <ArrowRightLeft size={14} className="mr-1.5" /> Transfer
             </Button>
-            <Button size="sm" variant="outline">
+            <Button size="sm" variant="outline" onClick={() => setShowStatusUpdate(true)}>
               <RefreshCw size={14} className="mr-1.5" /> Update Status
             </Button>
             <Button size="sm" variant="outline" onClick={() => setShowEditAsset(true)}>
@@ -760,6 +955,22 @@ export default function AssetDetailPage() {
 
       {showUploadDoc && (
         <UploadDocumentModal assetId={id} onClose={() => setShowUploadDoc(false)} />
+      )}
+
+      {showTransfer && (
+        <TransferAssetModal
+          assetId={id}
+          currentDepartmentId={asset.department?.id}
+          onClose={() => setShowTransfer(false)}
+        />
+      )}
+
+      {showStatusUpdate && (
+        <UpdateStatusModal
+          assetId={id}
+          currentStatus={asset.status}
+          onClose={() => setShowStatusUpdate(false)}
+        />
       )}
 
       {showEditAsset && asset && (
