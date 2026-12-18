@@ -56,6 +56,8 @@ pub enum Error {
     AssetIdMismatch = 515,
     /// The batch holds more than `MAX_BATCH_SIZE` records.
     BatchTooLarge = 516,
+    /// The resource already exists and cannot be created again.
+    AlreadyExists = 517,
 }
 
 pub fn handle_error(env: &Env, error: Error) -> ! {
@@ -88,6 +90,7 @@ mod tests {
             Error::AssetBurned as u32,
             Error::AssetIdMismatch as u32,
             Error::BatchTooLarge as u32,
+            Error::AlreadyExists as u32,
         ] {
             assert!((500..600).contains(&code));
         }

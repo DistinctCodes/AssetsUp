@@ -53,6 +53,13 @@ pub fn create_escrow(
     buyer.require_auth();
     crate::pause::require_subsystem_not_paused(&env, crate::pause::Subsystem::Escrow);
 
+    if amount <= 0 {
+        crate::handle_error(&env, crate::Error::InvalidInput);
+    }
+    if deadline <= env.ledger().timestamp() {
+        crate::handle_error(&env, crate::Error::InvalidInput);
+    }
+
     let store = env.storage().persistent();
 
     // Server-generated, monotonically increasing id — the original API took

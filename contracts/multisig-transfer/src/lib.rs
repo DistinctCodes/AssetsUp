@@ -472,6 +472,27 @@ impl MultiSigTransferContract {
             return Err(MultiSigError::RequestExpired);
         }
 
+        // Re-validate that the recorded approval count still meets the threshold
+        // when counting only approvals from currently-authorised approvers.
+        // This prevents a request from executing with signatures from approvers
+        // who were removed by a subsequent configure_approval_rule call.
+        {
+            let rule = rules::get_rule(&e, &req.asset_category)?;
+            let valid_approvals: u32 = rule
+                .approvers
+                .iter()
+                .filter(|a| was_approved(&e, req.request_id, &a))
+                .count() as u32;
+            if valid_approvals < req.required_approvals {
+                // Enough approvals were removed that the request no longer meets
+                // its threshold. Reset it to Pending so it can gather fresh approvals.
+                req.status = RequestStatus::Pending;
+                req.received_approvals = valid_approvals;
+                storage::set_request(&e, &req);
+                return Err(MultiSigError::NotEnoughApprovals);
+            }
+        }
+
         if let Some(unlock_time) = req.execute_after {
             if now < unlock_time {
                 return Err(MultiSigError::ExecuteTooEarly);

@@ -18,6 +18,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { RecordMovementDto } from './dto/record-movement.dto';
+import { CreateInventoryItemDto } from './dto/create-inventory-item.dto';
 
 @ApiTags('inventory')
 @ApiBearerAuth('JWT-auth')
@@ -36,7 +37,7 @@ export class InventoryController {
   @Post()
   @ApiOperation({ summary: 'Create an inventory item' })
   @ApiResponse({ status: 201, description: 'Inventory item created' })
-  create(@Body() dto: any) {
+  create(@Body() dto: CreateInventoryItemDto) {
     return this.inventoryService.create(dto);
   }
 

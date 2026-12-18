@@ -20,6 +20,8 @@ import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 
 @ApiTags('branches')
 @ApiBearerAuth('JWT-auth')
@@ -36,8 +38,11 @@ export class BranchesController {
   }
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Create a branch' })
   @ApiResponse({ status: 201, description: 'Branch created' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   create(@Body() dto: CreateBranchDto) {
     return this.branchesService.create(dto);
   }
@@ -51,15 +56,21 @@ export class BranchesController {
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Update a branch' })
   @ApiResponse({ status: 200, description: 'Branch updated' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   update(@Param('id') id: string, @Body() dto: UpdateBranchDto) {
     return this.branchesService.update(id, dto);
   }
 
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
   @ApiOperation({ summary: 'Delete a branch' })
   @ApiResponse({ status: 200, description: 'Branch deleted' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   delete(@Param('id') id: string) {
     return this.branchesService.delete(id);
   }

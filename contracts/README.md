@@ -113,6 +113,40 @@ Scripted, reproducible testnet deployment lives in
 [`scripts/deploy.sh`](scripts/deploy.sh). See
 [`scripts/README.md`](scripts/README.md) for prerequisites and usage.
 
+### Deployment manifest
+
+After `deploy.sh` completes it writes `deployments/<network>.json` with the
+contract ids, admin address, deploy timestamp, and the git commit. For example:
+
+```json
+{
+  "network": "testnet",
+  "admin": "G...",
+  "deployedAt": "2026-01-01T00:00:00Z",
+  "contracts": {
+    "assetsup": "C...",
+    "contrib": "C...",
+    "multisig-wallet": "C...",
+    "asset-maintenance": "C...",
+    "multisig-transfer": "C..."
+  }
+}
+```
+
+This file is **git-ignored** (real addresses should not be committed alongside
+the source). The example placeholder is at
+[`deployments/testnet.example.json`](deployments/testnet.example.json).
+
+The backend reads the contract id from the `SOROBAN_CONTRACT_ID` environment
+variable (or `ASSETSUP_CONTRACT_ID` for the assetsup registry). Set it to the
+address recorded in the manifest after deployment.
+
+Apps that need multiple contract ids can read the manifest directly with:
+
+```sh
+ASSETSUP_ID=$(jq -r .contracts.assetsup deployments/testnet.json)
+```
+
 ## Security
 
 The trust model, per-contract attack surface, and the pre-deployment checklist
