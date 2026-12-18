@@ -57,8 +57,9 @@ pub enum DataKey {
     LeaseDepositEscrow(BytesN<32>),
 }
 
-const LEASE_TTL_THRESHOLD: u32 = 17_280; // ~1 day at 5s/ledger
-const LEASE_TTL_BUMP: u32 = 120_960; // ~7 days at 5s/ledger
+// Leases follow the contract-wide persistent storage policy.
+const LEASE_TTL_THRESHOLD: u32 = crate::ttl::PERSISTENT_THRESHOLD;
+const LEASE_TTL_BUMP: u32 = crate::ttl::PERSISTENT_EXTEND_TO;
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
@@ -136,8 +137,6 @@ pub fn create_lease(
     rent: i128,
     deposit: i128,
 ) -> Result<(), Error> {
-    lessee.require_auth();
-
     if end <= start || start < env.ledger().timestamp() {
         return Err(Error::InvalidTimestamps);
     }
@@ -184,6 +183,9 @@ pub fn create_lease(
 
 /// Optional explicit token-escrow helper for callers that want to lock a
 /// lease's security deposit inside this contract after `create_lease`.
+///
+/// Not exposed as a contract entrypoint yet.
+#[allow(dead_code)]
 pub fn escrow_lease_deposit(
     env: &Env,
     lease_id: BytesN<32>,
@@ -221,6 +223,12 @@ pub fn escrow_lease_deposit(
 }
 
 /// Optional explicit escrow release on return, cancellation, or expiry.
+///
+/// The party giving up the deposit must authorize: the lessor for a refund to
+/// the lessee, the lessee for a payout to the lessor.
+///
+/// Not exposed as a contract entrypoint yet.
+#[allow(dead_code)]
 pub fn release_lease_deposit(
     env: &Env,
     lease_id: BytesN<32>,
@@ -242,22 +250,26 @@ pub fn release_lease_deposit(
         return Err(Error::InvalidInput);
     }
 
-    if recipient != escrow.depositor && recipient != escrow.beneficiary {
+    if recipient == escrow.depositor {
+        escrow.beneficiary.require_auth();
+    } else if recipient == escrow.beneficiary {
+        escrow.depositor.require_auth();
+    } else {
         return Err(Error::Unauthorized);
     }
 
-    let client = token::Client::new(env, &escrow.token);
-    client.transfer(&env.current_contract_address(), &recipient, &escrow.amount);
-
+    // Record the release before the external call.
     escrow.released = true;
     env.storage().persistent().set(&escrow_key, &escrow);
     bump_persistent(env, &escrow_key);
+
+    let client = token::Client::new(env, &escrow.token);
+    client.transfer(&env.current_contract_address(), &recipient, &escrow.amount);
 
     Ok(())
 }
 
 pub fn return_leased_asset(env: &Env, lease_id: BytesN<32>, caller: Address) -> Result<(), Error> {
-    caller.require_auth();
     let mut lease = load_lease(env, &lease_id)?;
 
     if caller != lease.lessor && caller != lease.lessee {
@@ -282,7 +294,6 @@ pub fn return_leased_asset(env: &Env, lease_id: BytesN<32>, caller: Address) -> 
 }
 
 pub fn cancel_lease(env: &Env, lease_id: BytesN<32>, caller: Address) -> Result<(), Error> {
-    caller.require_auth();
     let mut lease = load_lease(env, &lease_id)?;
 
     if caller != lease.lessor {

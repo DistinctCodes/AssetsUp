@@ -1879,7 +1879,8 @@ impl AssetUpContract {
         page_of(&insurance::get_asset_insurance_claims(env, asset_id), start, limit)
     }
 
-    /// Create a new lease. Lessor authenticates; asset must exist and lessor must own it.
+    /// Create a new lease. Lessor and lessee authenticate; asset must exist and
+    /// lessor must own it.
     pub fn create_lease(
         env: Env,
         asset_id: BytesN<32>,
@@ -1894,6 +1895,9 @@ impl AssetUpContract {
         Self::require_not_paused(&env)?;
 
         lessor.require_auth();
+        if lessee != lessor {
+            lessee.require_auth();
+        }
 
         // The lessor must own the asset — otherwise any address can lock any asset.
         let asset = env
