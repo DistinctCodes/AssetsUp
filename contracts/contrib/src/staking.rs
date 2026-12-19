@@ -74,9 +74,19 @@ pub fn stake_tokens(env: Env, asset_id: u64, staker: Address, amount: i128, lock
         rewards_earned: 0,
     };
     if let Some(existing) = store.get::<_, Stake>(&key) {
-        // Top-up: preserve prior rewards; amount adds; lock timer resets.
+        // Top-up: preserve prior rewards and amount.
         stake.amount += existing.amount;
         stake.rewards_earned = existing.rewards_earned;
+        // The lock end is the later of the existing lock end and the new one,
+        // so a re-stake with a shorter lock_period cannot unlock an earlier stake.
+        // existing lock end: existing.staked_at + existing.lock_period
+        // new lock end: now + lock_period (stake.staked_at = now already)
+        let existing_lock_end = existing.staked_at.saturating_add(existing.lock_period);
+        let new_lock_end = now.saturating_add(lock_period);
+        if existing_lock_end > new_lock_end {
+            // Keep the existing (later) lock end expressed as lock_period from now.
+            stake.lock_period = existing_lock_end.saturating_sub(now);
+        }
     }
     store.set(&key, &stake);
 
@@ -111,6 +121,14 @@ pub fn unstake_tokens(env: Env, asset_id: u64, staker: Address) {
     let amount = stake.amount;
     stake.amount = 0;
     store.set(&key, &stake);
+
+    // Remove the staker from the per-asset list so the list stays bounded.
+    let stakers_key = DataKey::AssetStakers(asset_id);
+    let mut stakers: Vec<Address> = store.get(&stakers_key).unwrap_or_else(|| Vec::new(&env));
+    if let Some(pos) = stakers.iter().position(|s| s == staker) {
+        stakers.remove(pos as u32);
+        store.set(&stakers_key, &stakers);
+    }
 
     crate::events::unstaked(&env, asset_id, &staker, amount);
 }

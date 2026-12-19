@@ -32,6 +32,7 @@ import { BulkDeleteDto } from './dto/bulk-delete.dto';
 import { UpdateAssetStatusDto } from './dto/update-asset-status.dto';
 import { TransferAssetDto } from './dto/transfer-asset.dto';
 import { UpdateAssetDto } from './dto/update-asset.dto';
+import { CreateAssetDto } from './dto/create-asset.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -65,7 +66,7 @@ export class AssetsController {
   @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Create an asset' })
   @ApiResponse({ status: 201, description: 'Asset created' })
-  create(@Body() dto: any) {
+  create(@Body() dto: CreateAssetDto) {
     return this.assetsService.create(dto);
   }
 

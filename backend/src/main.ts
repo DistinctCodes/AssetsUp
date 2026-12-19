@@ -3,6 +3,8 @@ import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { AppDataSource } from './data-source';
+import { createInitialAdmin } from './database/create-admin';
 
 function validateEnv() {
   const required = ['JWT_SECRET', 'JWT_REFRESH_SECRET'];
@@ -75,6 +77,23 @@ async function bootstrap() {
       },
       jsonDocumentUrl: 'api/docs-json',
     });
+  }
+
+  // Bootstrap: create the first ADMIN if INITIAL_ADMIN_EMAIL and
+  // INITIAL_ADMIN_PASSWORD are set and no admin exists yet. The function is
+  // idempotent so running it on every start is safe. It is a no-op when
+  // the env vars are absent or an admin already exists.
+  if (process.env.INITIAL_ADMIN_EMAIL && process.env.INITIAL_ADMIN_PASSWORD) {
+    try {
+      const ds = await AppDataSource.initialize();
+      const created = await createInitialAdmin(ds);
+      if (created) {
+        console.log('Initial admin user created.');
+      }
+      await ds.destroy();
+    } catch (err) {
+      console.warn('Could not run createInitialAdmin:', err);
+    }
   }
 
   const port = process.env.PORT ?? 6003;
