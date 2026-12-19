@@ -74,9 +74,16 @@ pub fn stake_tokens(env: Env, asset_id: u64, staker: Address, amount: i128, lock
         rewards_earned: 0,
     };
     if let Some(existing) = store.get::<_, Stake>(&key) {
-        // Top-up: preserve prior rewards; amount adds; lock timer resets.
+        // Top-up: preserve prior rewards; amount adds. The lock end becomes
+        // the later of the existing and new lock ends, so a top-up with a
+        // shorter lock period cannot unlock the earlier stake early.
         stake.amount += existing.amount;
         stake.rewards_earned = existing.rewards_earned;
+        let existing_end = existing.staked_at + existing.lock_period;
+        let new_end = now + lock_period;
+        let end = existing_end.max(new_end);
+        stake.staked_at = now;
+        stake.lock_period = end - now;
     }
     store.set(&key, &stake);
 
@@ -111,6 +118,16 @@ pub fn unstake_tokens(env: Env, asset_id: u64, staker: Address) {
     let amount = stake.amount;
     stake.amount = 0;
     store.set(&key, &stake);
+
+    // Prune the now-empty staker from the asset's staker list so it doesn't
+    // grow forever with zero-amount entries.
+    let stakers_key = DataKey::AssetStakers(asset_id);
+    if let Some(mut stakers) = store.get::<_, Vec<Address>>(&stakers_key) {
+        if let Some(idx) = stakers.iter().position(|a| a == staker) {
+            stakers.remove(idx as u32);
+            store.set(&stakers_key, &stakers);
+        }
+    }
 
     crate::events::unstaked(&env, asset_id, &staker, amount);
 }

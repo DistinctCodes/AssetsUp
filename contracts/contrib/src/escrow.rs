@@ -53,6 +53,13 @@ pub fn create_escrow(
     buyer.require_auth();
     crate::pause::require_subsystem_not_paused(&env, crate::pause::Subsystem::Escrow);
 
+    if amount <= 0 {
+        crate::handle_error(&env, crate::Error::InvalidInput);
+    }
+    if deadline <= env.ledger().timestamp() {
+        crate::handle_error(&env, crate::Error::InvalidInput);
+    }
+
     let store = env.storage().persistent();
 
     // Server-generated, monotonically increasing id — the original API took
@@ -133,6 +140,12 @@ pub fn cancel_escrow(env: Env, escrow_id: u64, caller: Address) {
     }
     if escrow.status != EscrowStatus::Active {
         crate::handle_error(&env, crate::Error::EscrowNotActive);
+    }
+    // The buyer can always reclaim their funds. The seller can only cancel
+    // once the deadline has passed, so they cannot unilaterally back out of
+    // an escrow the buyer has not yet confirmed.
+    if caller == escrow.seller && env.ledger().timestamp() < escrow.deadline {
+        crate::handle_error(&env, crate::Error::EscrowDeadlineNotReached);
     }
 
     escrow.status = EscrowStatus::Cancelled;

@@ -78,6 +78,8 @@ fn test_seller_cancels_escrow() {
     let (client, _admin) = setup_test(&env);
     let (escrow_id, seller, _buyer) = open_escrow(&env, &client);
 
+    // The seller can only cancel once the escrow's deadline has passed.
+    env.ledger().with_mut(|li| li.timestamp = 1_000_001);
     client.cancel_escrow(&escrow_id, &seller);
 
     assert_eq!(
@@ -116,9 +118,9 @@ fn test_unrelated_address_cannot_cancel() {
 fn test_cannot_release_after_cancel() {
     let env = Env::default();
     let (client, _admin) = setup_test(&env);
-    let (escrow_id, seller, buyer) = open_escrow(&env, &client);
+    let (escrow_id, _seller, buyer) = open_escrow(&env, &client);
 
-    client.cancel_escrow(&escrow_id, &seller);
+    client.cancel_escrow(&escrow_id, &buyer);
     client.confirm_release(&escrow_id, &buyer);
 }
 
@@ -152,6 +154,7 @@ fn test_escrow_refunds_buyer_on_cancel() {
     let token_client = TokenClient::new(&env, &token);
 
     let escrow_id = client.create_escrow(&100, &seller, &buyer, &5000, &token, &1_000_000);
+    env.ledger().with_mut(|li| li.timestamp = 1_000_001);
     client.cancel_escrow(&escrow_id, &seller);
 
     assert_eq!(token_client.balance(&client.address), 0);
