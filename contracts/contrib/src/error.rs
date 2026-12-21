@@ -70,6 +70,8 @@ pub enum Error {
     EscrowNotFound = 250,
     /// The escrow is no longer active.
     EscrowNotActive = 251,
+    /// The seller tried to cancel before the escrow's deadline passed.
+    EscrowDeadlineNotReached = 252,
 
     // ---------------------------------------------------------------
     // KYC: 260–269
@@ -88,6 +90,12 @@ pub enum Error {
     LockPeriodNotElapsed = 272,
     /// The subsystem is paused.
     SubsystemPaused = 273,
+
+    // ---------------------------------------------------------------
+    // Oracle: 280–289
+    // ---------------------------------------------------------------
+    /// Every valuation entry on record is older than the configured max age.
+    StaleValuation = 280,
 }
 
 /// Panic with a typed contract error so clients can match on the code.
@@ -124,6 +132,8 @@ mod tests {
             Error::KycRecordNotFound as u32,
             Error::StakeNotFound as u32,
             Error::RewardPeriodNotFound as u32,
+            Error::EscrowDeadlineNotReached as u32,
+            Error::StaleValuation as u32,
         ];
         for code in codes {
             assert!(

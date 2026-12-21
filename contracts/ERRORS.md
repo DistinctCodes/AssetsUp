@@ -89,6 +89,7 @@ Failures use `handle_error` / `panic_with_error!` with codes in this range
 | 250–259 | Escrow |
 | 260–269 | KYC |
 | 270–279 | Staking |
+| 280–289 | Oracle |
 
 ## `multisig-wallet` (300–399)
 

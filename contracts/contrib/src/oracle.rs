@@ -22,9 +22,13 @@ pub struct ValuationEntry {
 pub enum DataKey {
     Oracle(Address),
     History(u64),
+    MaxValuationAge,
 }
 
 const MAX_HISTORY: u32 = 10;
+
+/// Default max age (1 day) used when the admin has not configured one.
+const DEFAULT_MAX_VALUATION_AGE_SECS: u64 = 24 * 60 * 60;
 
 fn require_admin(env: &Env, caller: &Address) {
     caller.require_auth();
@@ -100,6 +104,27 @@ pub fn update_valuation(env: Env, source: Address, asset_id: u64, value: i128, c
     crate::events::valuation_updated(&env, asset_id, value, &currency, &source);
 }
 
+/// Admin can configure how old a valuation entry may be before it is treated
+/// as stale by `get_latest_valuation`.
+pub fn set_max_valuation_age(env: Env, caller: Address, max_age_secs: u64) {
+    require_admin(&env, &caller);
+    env.storage()
+        .persistent()
+        .set(&DataKey::MaxValuationAge, &max_age_secs);
+}
+
+fn max_valuation_age(env: &Env) -> u64 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::MaxValuationAge)
+        .unwrap_or(DEFAULT_MAX_VALUATION_AGE_SECS)
+}
+
+/// The median valuation across fresh, distinct-oracle entries for `asset_id`.
+///
+/// Traps with `StaleValuation` if every recorded entry is older than the
+/// configured max age (`set_max_valuation_age`, default 1 day). When an
+/// oracle reported more than once, only its latest fresh entry counts.
 pub fn get_latest_valuation(env: Env, asset_id: u64) -> ValuationEntry {
     let history: Vec<ValuationEntry> = env
         .storage()
@@ -109,9 +134,51 @@ pub fn get_latest_valuation(env: Env, asset_id: u64) -> ValuationEntry {
     if history.is_empty() {
         crate::handle_error(&env, crate::Error::NotFound);
     }
-    history
-        .last()
-        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::NotFound))
+
+    let now = env.ledger().timestamp();
+    let max_age = max_valuation_age(&env);
+
+    // Keep only the latest fresh entry per distinct oracle.
+    let mut latest_by_source: Vec<ValuationEntry> = Vec::new(&env);
+    for entry in history.iter() {
+        if is_stale(&entry, now, max_age) {
+            continue;
+        }
+        match latest_by_source.iter().position(|e| e.source == entry.source) {
+            Some(idx) => {
+                if entry.timestamp >= latest_by_source.get(idx).unwrap().timestamp {
+                    latest_by_source.set(idx as u32, entry.clone());
+                }
+            }
+            None => latest_by_source.push_back(entry.clone()),
+        }
+    }
+
+    if latest_by_source.is_empty() {
+        crate::handle_error(&env, crate::Error::StaleValuation);
+    }
+
+    let mut values: [i128; MAX_HISTORY as usize] = [0; MAX_HISTORY as usize];
+    let mut count = 0usize;
+    let mut freshest = latest_by_source.get(0).unwrap();
+    for entry in latest_by_source.iter() {
+        values[count] = entry.value;
+        count += 1;
+        if entry.timestamp > freshest.timestamp {
+            freshest = entry.clone();
+        }
+    }
+
+    let median_value = median(&mut values[..count])
+        .unwrap_or_else(|| crate::handle_error(&env, crate::Error::StaleValuation));
+
+    ValuationEntry {
+        asset_id,
+        value: median_value,
+        currency: freshest.currency,
+        source: freshest.source,
+        timestamp: freshest.timestamp,
+    }
 }
 
 /// Returns the most recent valuation for `asset_id`, or traps with `NotFound`
@@ -145,7 +212,6 @@ pub fn is_stale(entry: &ValuationEntry, now: u64, max_age: u64) -> bool {
 /// count), or `None` when there are no values.
 ///
 /// Taking the median means one bad feed cannot move the result on its own.
-#[allow(dead_code)]
 pub fn median(values: &mut [i128]) -> Option<i128> {
     if values.is_empty() {
         return None;

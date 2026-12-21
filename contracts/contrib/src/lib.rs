@@ -559,9 +559,14 @@ impl ContribContract {
         oracle::update_valuation(env, source, asset_id, value, currency);
     }
 
-    /// The most recent valuation for `asset_id`. Delegates to `oracle::get_latest_valuation`. Read-only.
+    /// The median valuation across fresh, distinct-oracle entries for `asset_id`. Delegates to `oracle::get_latest_valuation`; see it for staleness handling. Read-only.
     pub fn get_latest_valuation(env: Env, asset_id: u64) -> oracle::ValuationEntry {
         oracle::get_latest_valuation(env, asset_id)
+    }
+
+    /// Sets how old a valuation entry may be before it is treated as stale. Delegates to `oracle::set_max_valuation_age`; see it for authorization and errors.
+    pub fn set_max_valuation_age(env: Env, caller: Address, max_age_secs: u64) {
+        oracle::set_max_valuation_age(env, caller, max_age_secs);
     }
 
     /// The valuation history for `asset_id`. Delegates to `oracle::get_valuation_history`. Read-only.
