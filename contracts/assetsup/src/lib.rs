@@ -1802,7 +1802,7 @@ impl AssetUpContract {
     }
 
     /// Move a claim from Submitted to UnderReview (insurer only).
-    pub fn mark_insurance_claim_under_review(
+    pub fn review_insurance_claim(
         env: Env,
         claim_id: BytesN<32>,
         insurer: Address,

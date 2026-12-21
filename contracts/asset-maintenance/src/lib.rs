@@ -428,11 +428,78 @@ impl AssetMaintenanceContract {
             .unwrap_or_else(|| handle_error(&env, Error::NotInitialized));
         admin.require_auth();
 
+        // Fail if the provider already exists; use update_provider or
+        // reactivate_provider for the other cases.
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::Provider(provider.address.clone()))
+        {
+            handle_error(&env, Error::AlreadyExists);
+        }
+
         env.storage()
             .persistent()
             .set(&DataKey::Provider(provider.address.clone()), &provider);
 
         events::provider_registered(&env, &provider.address);
+    }
+
+    /// Replaces an existing active provider's profile without changing is_active.
+    ///
+    /// Auth: the stored admin. Traps with `ProviderNotRegistered` if the provider
+    /// does not exist. Emits `provider_registered`.
+    pub fn update_provider(env: Env, provider: ProviderProfile) {
+        Self::require_not_paused(&env);
+        let admin: Address = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Admin)
+            .unwrap_or_else(|| handle_error(&env, Error::NotInitialized));
+        admin.require_auth();
+
+        let existing: ProviderProfile = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Provider(provider.address.clone()))
+            .unwrap_or_else(|| handle_error(&env, Error::ProviderNotRegistered));
+
+        // Preserve the active/inactive state — only reactivate_provider re-enables.
+        let mut updated = provider.clone();
+        updated.is_active = existing.is_active;
+
+        env.storage()
+            .persistent()
+            .set(&DataKey::Provider(updated.address.clone()), &updated);
+
+        events::provider_registered(&env, &updated.address);
+    }
+
+    /// Re-enables a previously deactivated provider.
+    ///
+    /// Auth: the stored admin. Traps with `ProviderNotRegistered` if the provider
+    /// does not exist. Emits `provider_registered`.
+    pub fn reactivate_provider(env: Env, provider_address: Address) {
+        Self::require_not_paused(&env);
+        let admin: Address = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Admin)
+            .unwrap_or_else(|| handle_error(&env, Error::NotInitialized));
+        admin.require_auth();
+
+        let mut provider: ProviderProfile = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Provider(provider_address.clone()))
+            .unwrap_or_else(|| handle_error(&env, Error::ProviderNotRegistered));
+
+        provider.is_active = true;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Provider(provider_address.clone()), &provider);
+
+        events::provider_registered(&env, &provider_address);
     }
 
     /// Deactivates a provider so it can no longer file records.
@@ -742,6 +809,14 @@ impl AssetMaintenanceContract {
     pub fn schedule_maintenance(env: Env, owner: Address, schedule: ScheduledMaintenance) {
         Self::require_not_paused(&env);
         owner.require_auth();
+        // Guard: the caller-supplied `owner` must match the stored admin. Without a
+        // lightweight owner lookup from the registry contract, any address could pass
+        // itself as `owner` and satisfy the auth. Using the admin as the gatekeeper
+        // is the minimal safe contract until the registry integration lands.
+        let admin = Self::load_admin(&env);
+        if owner != admin {
+            handle_error(&env, Error::Unauthorized);
+        }
         Self::store_schedule(&env, &schedule);
         events::maintenance_scheduled(&env, &schedule);
     }
@@ -752,6 +827,10 @@ impl AssetMaintenanceContract {
     pub fn update_maintenance_schedule(env: Env, owner: Address, schedule: ScheduledMaintenance) {
         Self::require_not_paused(&env);
         owner.require_auth();
+        let admin = Self::load_admin(&env);
+        if owner != admin {
+            handle_error(&env, Error::Unauthorized);
+        }
 
         // Update existing schedule
         if !env
@@ -797,6 +876,10 @@ impl AssetMaintenanceContract {
     pub fn cancel_scheduled_maintenance(env: Env, owner: Address, asset_id: u64) {
         Self::require_not_paused(&env);
         owner.require_auth();
+        let admin = Self::load_admin(&env);
+        if owner != admin {
+            handle_error(&env, Error::Unauthorized);
+        }
 
         if !env
             .storage()
@@ -875,7 +958,9 @@ impl AssetMaintenanceContract {
             handle_error(&env, Error::WarrantyNotFound);
         }
 
-        Self::store_warranty(&env, &warranty);
+        // Use store_warranty_update to preserve claim_count and status;
+        // an update must not be able to reset claims or reopen a voided warranty.
+        Self::store_warranty_update(&env, &warranty);
         events::warranty_updated(&env, warranty.asset_id, warranty.end_date);
     }
 
@@ -888,6 +973,27 @@ impl AssetMaintenanceContract {
         env.storage()
             .persistent()
             .set(&DataKey::Warranty(warranty.asset_id), warranty);
+    }
+
+    /// Like [`Self::store_warranty`] but preserves the stored `claim_count`
+    /// and `status`, so an update cannot reset or reopen a warranty.
+    fn store_warranty_update(env: &Env, warranty: &WarrantyInfo) {
+        if warranty.end_date <= warranty.start_date {
+            handle_error(env, Error::InvalidArguments);
+        }
+        // Preserve the fields that callers must not be able to reset.
+        let mut to_store = warranty.clone();
+        if let Some(existing) = env
+            .storage()
+            .persistent()
+            .get::<_, WarrantyInfo>(&DataKey::Warranty(warranty.asset_id))
+        {
+            to_store.claim_count = existing.claim_count;
+            to_store.status = existing.status;
+        }
+        env.storage()
+            .persistent()
+            .set(&DataKey::Warranty(warranty.asset_id), &to_store);
     }
 
     /// The provider's profile, or `None` if it is not registered. Read-only.
@@ -963,6 +1069,18 @@ impl AssetMaintenanceContract {
     pub fn acknowledge_maintenance_alert(env: Env, asset_id: u64, alert_index: u32, by: Address) {
         Self::require_not_paused(&env);
         by.require_auth();
+        // Only the admin or a registered active provider may acknowledge an alert.
+        let admin = Self::load_admin(&env);
+        let is_admin = by == admin;
+        let is_active_provider = env
+            .storage()
+            .persistent()
+            .get::<_, ProviderProfile>(&DataKey::Provider(by.clone()))
+            .map(|p| p.is_active)
+            .unwrap_or(false);
+        if !is_admin && !is_active_provider {
+            handle_error(&env, Error::Unauthorized);
+        }
         let mut alerts: Vec<MaintenanceAlert> = env
             .storage()
             .persistent()

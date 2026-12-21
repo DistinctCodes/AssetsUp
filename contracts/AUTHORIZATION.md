@@ -254,20 +254,23 @@ spot.
 
 ## `asset-maintenance`
 
-| Entrypoint | Principal | |
+| Entrypoint | Principal | Note |
 |---|---|---|
-| `init` | `admin` | ✅ (added here) |
-| `register_provider` | stored admin | ✅ |
+| `init` | `admin` | ✅ |
+| `register_provider` | stored admin | ✅ fails if provider already registered |
+| `update_provider` (new) | stored admin | ✅ preserves `is_active`, does not reactivate |
+| `reactivate_provider` (new) | stored admin | ✅ only re-enables an inactive provider |
 | `deactivate_provider` | stored admin | ✅ |
 | `add_maintenance_record` | `record.provider` | ✅ |
-| `schedule_maintenance` | `owner` | ✅ |
-| `update_maintenance_schedule` | `owner` | ✅ |
+| `schedule_maintenance` | stored admin (via `owner` param, verified against stored admin) | ✅ |
+| `update_maintenance_schedule` | stored admin (via `owner` param, verified against stored admin) | ✅ |
+| `cancel_scheduled_maintenance` | stored admin (via `owner` param, verified against stored admin) | ✅ |
 | `complete_scheduled_maintenance` | `record.provider`, via `add_maintenance_record` | ✅ |
-| `acknowledge_maintenance_alert` | `by` | ✅ |
-| `add_warranty_information` | stored admin | ✅ (added here) |
-| `update_warranty_information` | stored admin | ✅ (added here) |
-| `file_warranty_claim` | stored admin | ✅ (added here) |
-| `create_maintenance_alert` | stored admin | ✅ (added here) |
+| `acknowledge_maintenance_alert` | stored admin **or** a registered active provider | ✅ |
+| `add_warranty_information` | stored admin | ✅ |
+| `update_warranty_information` | stored admin; preserves `claim_count` and `status` | ✅ |
+| `file_warranty_claim` | stored admin | ✅ |
+| `create_maintenance_alert` | stored admin | ✅ |
 | `get_maintenance_history`, `get_upcoming_maintenance`, `get_provider_details`, `get_warranty`, `get_alerts`, `calculate_total_maintenance_cost`, `calculate_asset_downtime`, `get_asset_health_score`, `get_asset_stats`, `is_maintenance_cost_excessive`, `get_overdue_maintenance` | — | 📖 |
 
 Four entrypoints wrote warranty terms, filed claims, and raised alerts with **no
@@ -280,6 +283,23 @@ A finer-grained model — letting an asset owner manage their own warranty — n
 the asset-registry integration this contract does not have. `verify_asset_exists`
 is currently a stub returning `true`.
 
+### Why `owner` is verified against the stored admin
+
+`schedule_maintenance`, `update_maintenance_schedule`, and
+`cancel_scheduled_maintenance` all take an `owner: Address` parameter and call
+`owner.require_auth()`. Without a cross-contract lookup to the asset registry,
+the contract cannot verify that `owner` is actually the asset's on-chain owner —
+so anyone could pass their own address as `owner` and satisfy the auth check.
+Until the registry integration lands, the guard is `owner == stored_admin`, which
+at least limits these calls to the contract admin. This matches the same model
+as warranty and alert entrypoints.
+
+### `acknowledge_maintenance_alert` role check
+
+Previously any authenticated address could acknowledge any alert. The fix
+restricts `by` to either the stored admin or a registered, active provider —
+the two roles with legitimate reason to close an alert.
+
 ### Authenticating by delegation
 
 `update_maintenance_schedule` and `complete_scheduled_maintenance` do not call
@@ -287,6 +307,22 @@ is currently a stub returning `true`.
 `add_maintenance_record`, which do. The protection is real but easy to miss when
 reading, and easy to break by refactoring the delegation away — which is why
 both have their own negative test.
+
+---
+
+## `assetsup` — Lease and Insurance
+
+The table below was missing from earlier versions of this document (#1992).
+
+| Entrypoint | Principal | Note |
+|---|---|---|
+| `create_lease` | `lessor` (and `lessee` when different) | ✅ lessor must own the asset |
+| `return_leased_asset` | `caller` (lessor or lessee) | ✅ |
+| `cancel_lease` | `caller` (lessor) | ✅ |
+| `expire_lease` | — | 🔓 permissionless once `end_timestamp` has passed |
+| `create_insurance_policy` | `policy.insurer` (and `policy.holder` when different) | ✅ holder must own the asset |
+| `cancel_insurance_policy` | `caller` (holder or insurer) | ✅ |
+| `file_insurance_claim` | `claim.claimant` | ✅ claimant must be the policy holder |
 
 ---
 

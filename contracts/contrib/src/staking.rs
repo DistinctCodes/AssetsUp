@@ -74,16 +74,19 @@ pub fn stake_tokens(env: Env, asset_id: u64, staker: Address, amount: i128, lock
         rewards_earned: 0,
     };
     if let Some(existing) = store.get::<_, Stake>(&key) {
-        // Top-up: preserve prior rewards; amount adds. The lock end becomes
-        // the later of the existing and new lock ends, so a top-up with a
-        // shorter lock period cannot unlock the earlier stake early.
+        // Top-up: preserve prior rewards and amount.
         stake.amount += existing.amount;
         stake.rewards_earned = existing.rewards_earned;
-        let existing_end = existing.staked_at + existing.lock_period;
-        let new_end = now + lock_period;
-        let end = existing_end.max(new_end);
-        stake.staked_at = now;
-        stake.lock_period = end - now;
+        // The lock end is the later of the existing lock end and the new one,
+        // so a re-stake with a shorter lock_period cannot unlock an earlier stake.
+        // existing lock end: existing.staked_at + existing.lock_period
+        // new lock end: now + lock_period (stake.staked_at = now already)
+        let existing_lock_end = existing.staked_at.saturating_add(existing.lock_period);
+        let new_lock_end = now.saturating_add(lock_period);
+        if existing_lock_end > new_lock_end {
+            // Keep the existing (later) lock end expressed as lock_period from now.
+            stake.lock_period = existing_lock_end.saturating_sub(now);
+        }
     }
     store.set(&key, &stake);
 
@@ -119,14 +122,12 @@ pub fn unstake_tokens(env: Env, asset_id: u64, staker: Address) {
     stake.amount = 0;
     store.set(&key, &stake);
 
-    // Prune the now-empty staker from the asset's staker list so it doesn't
-    // grow forever with zero-amount entries.
+    // Remove the staker from the per-asset list so the list stays bounded.
     let stakers_key = DataKey::AssetStakers(asset_id);
-    if let Some(mut stakers) = store.get::<_, Vec<Address>>(&stakers_key) {
-        if let Some(idx) = stakers.iter().position(|a| a == staker) {
-            stakers.remove(idx as u32);
-            store.set(&stakers_key, &stakers);
-        }
+    let mut stakers: Vec<Address> = store.get(&stakers_key).unwrap_or_else(|| Vec::new(&env));
+    if let Some(pos) = stakers.iter().position(|s| s == staker) {
+        stakers.remove(pos as u32);
+        store.set(&stakers_key, &stakers);
     }
 
     crate::events::unstaked(&env, asset_id, &staker, amount);

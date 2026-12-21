@@ -18,6 +18,10 @@ import {
 import { DepartmentsService } from './departments.service';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { CreateDepartmentDto } from './dto/create-department.dto';
+import { UpdateDepartmentDto } from './dto/update-department.dto';
 
 @ApiTags('departments')
 @ApiBearerAuth('JWT-auth')
@@ -34,9 +38,12 @@ export class DepartmentsController {
   }
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Create a department' })
   @ApiResponse({ status: 201, description: 'Department created' })
-  create(@Body() dto: any) {
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  create(@Body() dto: CreateDepartmentDto) {
     return this.deptService.create(dto);
   }
 
@@ -65,15 +72,21 @@ export class DepartmentsController {
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'MANAGER')
   @ApiOperation({ summary: 'Update a department' })
   @ApiResponse({ status: 200, description: 'Department updated' })
-  update(@Param('id') id: string, @Body() dto: any) {
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  update(@Param('id') id: string, @Body() dto: UpdateDepartmentDto) {
     return this.deptService.update(id, dto);
   }
 
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
   @ApiOperation({ summary: 'Delete a department' })
   @ApiResponse({ status: 200, description: 'Department deleted' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   delete(@Param('id') id: string) {
     return this.deptService.delete(id);
   }

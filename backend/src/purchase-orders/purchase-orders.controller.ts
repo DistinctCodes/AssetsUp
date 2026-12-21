@@ -18,6 +18,7 @@ import { PurchaseOrdersService } from './purchase-orders.service';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { ReceivePurchaseOrderDto } from './dto/receive-purchase-order.dto';
+import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -61,7 +62,7 @@ export class PurchaseOrdersController {
   @Patch(':id')
   @ApiOperation({ summary: 'Update a draft purchase order' })
   @ApiResponse({ status: 200, description: 'Purchase order updated' })
-  update(@Param('id') id: string, @Body() dto: any) {
+  update(@Param('id') id: string, @Body() dto: UpdatePurchaseOrderDto) {
     return this.poService.update(id, dto);
   }
 
